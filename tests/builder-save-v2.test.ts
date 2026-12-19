@@ -125,8 +125,7 @@ test("oversized batch fails before transport, stays dirty and can be reduced wit
 });
 
 test("server orchestrator validates assembled document, preserves sparse writes and safely resolves retries", async (t) => {
-  const previous = process.env.BUILDER_SAVE_V2; process.env.BUILDER_SAVE_V2 = "true";
-  try {
+  {
     const base = fixture(); base.sections.forEach(s => s.questions.forEach(q => { q.options[0].isCorrect = true; }));
     const raw = storage.builderStorageRows(base);
     const snapshot = { revision: "7", version: { ...raw.version, id: id(2), version_number: 1, status: "draft", created_at: "2026-09-08", published_at: null },
@@ -201,11 +200,7 @@ test("server orchestrator validates assembled document, preserves sparse writes 
       reset(); error = { code: "40001" }; const conflict = await service.publishBuilderV2(actor, publication);
       assert.equal(!conflict.ok && conflict.code, "conflict"); assert.equal(calls.length, 2);
     });
-    await t.test("flag defaults off and disabling V2 never calls V1 or any RPC", async () => {
-      reset(); delete process.env.BUILDER_SAVE_V2;
-      assert.equal((await service.saveBuilderV2(actor, request())).ok, false); assert.equal(calls.length, 0);
-    });
-  } finally { if (previous === undefined) delete process.env.BUILDER_SAVE_V2; else process.env.BUILDER_SAVE_V2 = previous; }
+  }
 });
 
 test("V2 server actions derive actor/scope from auth and gate company/platform roles", async () => {

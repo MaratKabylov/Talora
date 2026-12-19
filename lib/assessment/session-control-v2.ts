@@ -20,10 +20,6 @@ const rpcResponseSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("expired") }),
 ]);
 
-export function isSessionControlV2Enabled() {
-  return process.env.SESSION_CONTROL_V2 === "true";
-}
-
 // Only these machine codes may become user-visible validation errors. Never echo
 // arbitrary PostgreSQL messages/details (they can contain tokens or answer text).
 function throwAnswerValidationError(error: { code?: string; message?: string; details?: string }) {

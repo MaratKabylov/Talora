@@ -1,0 +1,147 @@
+# План перестройки Talvia
+
+Дата: 2026-12-19. Основание: `docs/38_TECHNICAL_AUDIT.md`.
+
+## Исходные условия
+
+- Живых данных нет (MVP). Схему и код можно перестраивать без миграции данных и обратной
+  совместимости. Критерий — корректность.
+- Применение удалённых миграций и сброс удалённой БД — только по явному разрешению владельца.
+- Инварианты из `AGENTS.md` сохраняются: tenant-изоляция через RLS, доступ кандидата только
+  по токену, неизменяемость опубликованных версий, результаты ссылаются на `test_version_id`,
+  сравнение в рамках вакансии, `overall_score` и `fit_score`.
+- Каждый этап — отдельный коммит (или серия), после которого проходят lint, typecheck,
+  `npm test`, build и CI.
+
+## Этап 0 — срочное (выполнено)
+
+`next` 16.5.3, `sanitize-html` 2.19.0, `zod` 4.6.7, CI `.github/workflows/ci.yml`.
+
+## Этап 1 — удаление legacy-путей за feature-флагами
+
+Целевое состояние: единственный путь — V2. Флаги удаляются из кода, `.env.example` и тестов.
+
+Удаляются: `SESSION_CONTROL_V2`, `ASSESSMENT_SECTION_READ_V2`, `ASSESSMENT_OVERVIEW_V2`,
+`ASSESSMENT_SOFT_NAVIGATION_V2`, `ASSESSMENT_SECTION_SAVE_V2`,
+`ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2`.
+
+Остаются как эксплуатационные настройки (не legacy):
+`ASSESSMENT_ASYNC_SCORING_V2` (требует развёрнутого worker/scheduler; при `false` скоринг
+синхронный) и `PERFORMANCE_TELEMETRY_ENABLED`. Переименование
+`ASSESSMENT_ASYNC_SCORING_V2` → `ASSESSMENT_ASYNC_SCORING` — в этапе 1b.
+
+### 1a. Сервер
+
+- `lib/assessment/session-control.ts`: только RPC lease v2; удалить legacy claim/heartbeat/
+  answer-ветки.
+- `lib/assessment/section-data.ts`, `lib/assessment/test-overview.ts`: только V2 RPC; удалить
+  legacy-fallback загрузчики.
+- Builder: только атомарное сохранение V2 (`lib/tests/builder-v2-service.ts`), удалить
+  ветки в `lib/tests/actions.ts`, `lib/admin/test-actions.ts`, страницах builder и тестов.
+
+### 1b. Прохождение теста (UI)
+
+- Страницы `app/assessment/[token]/test/[sessionId]` и
+  `app/employee-assessment/[token]/test/[sessionId]`: всегда `AssessmentTestFlow`
+  (soft navigation, section save, prefetch, completion V2).
+- `components/assessment/candidate-test-session.tsx`: удалить ветки native Server Action
+  (`legacySubmissionReadyRef`, `saveSectionAction`, `completeEmptyAction`), затем разбить
+  компонент на хуки (lease, сохранение, навигация, prefetch, completion) и презентацию.
+- Удалить неиспользуемые server actions `saveCandidateAnswerAction`,
+  `saveCandidateSectionAction`, `completeEmptySessionAction` и employee-аналоги.
+- API-маршруты `app/api/assessment/*`: убрать проверки флагов.
+
+Проверки: профильные тесты, `npm run test:browser:navigation`, ручной smoke прохождения.
+
+## Этап 2 — удаление legacy-скоринга и импорта v1
+
+- Все версии тестов — `scoring_schema_version = '2.0'`; колонка `scoring_type` удаляется.
+- Удалить `lib/tests/import-parser.ts` (v1), RPC `*_v1`, схему
+  `docs/08_TALVIA_TEST_IMPORT_SCHEMA_V1.json`, `lib/scoring/models/legacy-session.ts`,
+  `lib/assessment-results/legacy-*`, legacy-ветку в `lib/scoring/session.ts`.
+- Системные тесты: опубликовать четыре V2-версии (Learning, Attention, Work Behavior,
+  Motivation). **Решение владельца:** «Универсальная карта потенциала» — перевести на V2
+  или удалить.
+- Seed системных тестов (`docs/03_SEED_SYSTEM_TESTS.json`, `supabase/seed`) — только V2.
+
+## Этап 3 — типы Supabase
+
+- `types/database.types.ts` через `supabase gen types typescript`.
+- **Требуется:** либо Supabase CLI с access token к проекту (команду запускает владелец),
+  либо локальный Supabase (Docker). Сейчас на машине нет ни CLI в PATH, ни Docker.
+- Клиенты `createClient<Database>`, удаление ручных типов строк и `as unknown as`.
+- CI: проверка, что типы соответствуют миграциям (после появления локальной БД в CI).
+
+Этап 3 можно выполнять параллельно с 1–2; полностью типы стабилизируются после этапа 4.
+
+## Этап 4 — единый контур «участник оценки»
+
+Целевая модель (вместо пар candidate/employee таблиц):
+
+- `assessment_assignments` — назначение пакета участнику: `subject_type`
+  (`application` | `employee_participant`), ссылка на субъект, `company_id`, статус,
+  заморозка конфигурации пакета.
+- `assessment_invitations` — токен (хранится хеш), срок, статус.
+- `assessment_sessions`, `assessment_answers`, `assessment_test_results`,
+  `assessment_competency_scores`, `assessment_dimension_scores`,
+  `assessment_competency_summary`, `assessment_risk_flags`, `assessment_reports`,
+  `assessment_session_events`.
+- Вакансии и кампании оценки сотрудников остаются отдельными сущностями-контекстами
+  (сравнение по-прежнему строго в рамках контекста).
+
+Код: один публичный flow `/assessment/[token]`, один сервис скоринга (без
+`scoreCompletedApplication` / `scoreCompletedEmployeeAssessmentParticipant`), общие
+компоненты отчёта и сравнения с адаптером контекста.
+
+Порядок: проектирование схемы и RLS → миграция → сервисный слой → публичный flow →
+отчёты/сравнение → удаление старых таблиц и кода.
+
+## Этап 5 — baseline-миграция
+
+После этапов 2 и 4: одна миграция, отражающая итоговую схему, вместо 72+ исторических.
+**Требуется:** локальный Postgres/Supabase для сборки и проверки baseline и разрешение
+владельца на пересоздание удалённой БД.
+
+## Этап 6 — дедупликация admin / dashboard
+
+Общие компоненты страниц тестов, builder, preview, импорта и пакетов с параметром контекста
+(платформа / компания).
+
+## Этап 7 — безопасность и эксплуатация
+
+- Хеширование invitation tokens (в рамках этапа 4).
+- Тесты tenant-изоляции (pgTAP) на полной схеме, запуск в CI.
+- Error tracking с фильтрацией персональных данных и токенов.
+- Отправка приглашений кандидатам по email (Resend) или удаление переменных.
+- `exceljs`: замена чтения Excel или жёсткие лимиты; поднять CI-гейт аудита до `high`.
+
+## Этап 8 — документация
+
+- Перенести завершённые rollout-документы в `docs/archive/`.
+- Добавить `docs/ARCHITECTURE.md`; обновить стек в `AGENTS.md` под реальность;
+  переписать `docs/04_BACKLOG.md`.
+
+## Статус
+
+| Этап | Статус |
+|---|---|
+| 0 | выполнен |
+| 1a | выполнен (код готов, локально проверен) |
+| 1b | удаление legacy выполнено; осталось разбить `candidate-test-session.tsx` на хуки и переименовать `ASSESSMENT_ASYNC_SCORING_V2` |
+| 2–8 | не начаты |
+
+### Итог этапа 1 (2026-12-19)
+
+- Восемь флагов удалены из кода, `.env.example` и тестов; V2 — единственный путь.
+- Общая серверная страница `components/assessment/assessment-test-page.tsx` для кандидатов и
+  сотрудников; маршруты `app/*/test/[sessionId]/page.tsx` — тонкие обёртки.
+- Удалены legacy server actions сохранения/завершения, legacy-загрузчики секций и обзора,
+  `lib/assessment/remediation.ts`, legacy CRUD конструктора и неиспользуемые формы
+  `components/tests/builder/{section,question,answer-option}-fields.tsx`.
+- Тесты, которые сравнивали V2 с удалённым V1-кодом, используют зафиксированные результаты V1:
+  `tests/fixtures/answer-normalization-v1.json` (нормализация ответов) и порядок перемешивания
+  в `tests/assessment-section-v2.test.ts`; проекция V1-обзора оставлена как оракул внутри теста.
+- Браузерные фикстуры конструктора собирают документ из V2-дельт; фикстура навигации фиксирует
+  быстрое соединение (prefetch пропускается на `2g`/data saver).
+- Проверки: lint, typecheck, `npm test` 533/533, build; browser: navigation 22/22,
+  builder-editor 7/7, builder-import 8/8. Ручной smoke прохождения на staging не выполнялся.

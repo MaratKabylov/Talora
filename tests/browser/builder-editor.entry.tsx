@@ -1,9 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { TestBuilderEditor } from "../../components/tests/builder/test-builder-editor";
 import type { BuilderQuestion, BuilderSection } from "../../lib/tests/builder-data";
-import type { BuilderDocumentInput } from "../../lib/tests/builder-actions";
+import { editableSections } from "../../components/tests/builder/builder-document";
+import type { BuilderDocumentInput } from "../../lib/tests/builder-document-schema";
 import { DEFAULT_TEST_PRESENTATION_SETTINGS } from "../../lib/tests/presentation-settings";
+import { applyBuilderDelta } from "../../lib/tests/builder-delta";
 import type { BuilderSaveRequest, BuilderV2PublishAction, BuilderV2SaveAction, BuilderPublishRequest, BuilderV2Result } from "../../lib/tests/builder-delta";
+import { serializeBuilderDocument } from "../../lib/tests/builder-serialize";
+import { formatTestVersionTitle } from "../../lib/tests/version-title";
 
 const id = (n: number) => `fe000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const host = document.getElementById("root")!;
@@ -43,11 +47,26 @@ function inputValue(input: HTMLInputElement | HTMLTextAreaElement, value: string
   Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
+// Every saved document is rebuilt from the server-bound V2 deltas, as the server would store it.
 const saveRequests: BuilderDocumentInput[] = [];
 const loadImportAction = async () => ({ ok: false as const, error: "Not used" });
-const saveAction = async (input: unknown) => {
-  const document = structuredClone(input) as BuilderDocumentInput;
-  saveRequests.push(document);
+const version = { id: id(2), versionNumber: 2, status: "draft" as const, title: "v2", description: null, instructions: null,
+  durationMinutes: 10, scoringType: "points" as const, createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
+  presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS };
+function documentSaver(sections: BuilderSection[]) {
+  let stored = serializeBuilderDocument(editableSections(sections), { description: "", durationMinutes: "10", instructions: "",
+    presentationSettings: version.presentationSettings, scoringType: version.scoringType }, id(1), version.id, formatTestVersionTitle(version.versionNumber));
+  let revision = 7;
+  return async (input: BuilderSaveRequest): Promise<BuilderV2Result> => {
+    check(input.expectedRevision === String(revision), "Save uses the acknowledged revision");
+    stored = applyBuilderDelta(stored, input.delta);
+    saveRequests.push(structuredClone(stored));
+    publishManualResult(stored);
+    revision++;
+    return { ok: true, revision: String(revision), savedAt: new Date().toISOString() };
+  };
+}
+function publishManualResult(document: BuilderDocumentInput) {
   if (manual) {
     result.dataset.status = "saved";
     result.textContent = JSON.stringify({
@@ -57,15 +76,13 @@ const saveAction = async (input: unknown) => {
       })),
     });
   }
-  return { ok: true, savedAt: new Date().toISOString() };
-};
+}
 function mount(sections: BuilderSection[], saveV2?: { revision: string; saveAction: BuilderV2SaveAction; publishAction: BuilderV2PublishAction; returnPath: string }) {
   const root = createRoot(host);
   root.render(<TestBuilderEditor imports={[]} loadImportAction={loadImportAction} initialSections={sections}
-    templateId={id(1)} previewPath="/synthetic/preview" saveAction={saveAction} saveV2={saveV2} publishAction={async () => { throw Error("Unexpected publish"); }}
-    version={{ id: id(2), versionNumber: 2, status: "draft", title: "v2", description: null, instructions: null,
-      durationMinutes: 10, scoringType: "points", createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
-      presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS }} />);
+    templateId={id(1)} previewPath="/synthetic/preview" version={version}
+    saveV2={saveV2 ?? { revision: "7", returnPath: "/synthetic/published", saveAction: documentSaver(sections),
+      publishAction: async () => { throw Error("Unexpected publish"); } }} />);
   return root;
 }
 async function profileLargeEditor() {

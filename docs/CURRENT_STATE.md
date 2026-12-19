@@ -2,14 +2,16 @@
 
 Обновлено: 2026-12-19.
 
-## Технический аудит и подготовка к перестройке (2026-12-19)
+## Перестройка: этап 1 — удаление legacy-путей (2026-12-19)
 
-- Отчёт: `docs/38_TECHNICAL_AUDIT.md` (приоритеты P0–P2 и порядок работ).
-- Исходное условие: живых данных нет (MVP). Схему и код можно перестраивать без миграции данных и обратной совместимости; удалённые миграции — только по явному разрешению.
-- P0 выполнен: `next`/`eslint-config-next` 16.5.3, `sanitize-html` 2.19.0, `zod` 4.6.7. Critical-уязвимостей нет; осталась цепочка `exceljs` (3 high / 6 moderate).
-- Добавлен CI `.github/workflows/ci.yml`: lint, typecheck, `npm test`, build с placeholder Supabase env, `npm audit --audit-level=critical`. На GitHub ещё не запускался.
-- Локально после обновления: lint, typecheck — ок; `npm test` 536/536; build с placeholder env — ок.
-- Следующий шаг: план перестройки по аудиту — удалить legacy-скоринг/импорт v1 и пути за флагами, сгенерировать типы Supabase, объединить контуры кандидатов и сотрудников, baseline-миграция.
+- План: `docs/39_REBUILD_PLAN.md` (этапы 0–8, статус и итог этапа 1). Аудит: `docs/38_TECHNICAL_AUDIT.md`.
+- Исходное условие: живых данных нет (MVP); схему и код можно перестраивать без обратной совместимости. Удалённые миграции — только по явному разрешению.
+- Этап 0 закоммичен и запушен (`8d2970d`): зависимости обновлены, CI на GitHub прошёл полностью. Осталась цепочка `exceljs` (3 high / 6 moderate).
+- Этап 1 (не закоммичен): удалены флаги `SESSION_CONTROL_V2`, `ASSESSMENT_SECTION_READ_V2`, `ASSESSMENT_OVERVIEW_V2`, `ASSESSMENT_SOFT_NAVIGATION_V2`, `ASSESSMENT_SECTION_SAVE_V2`, `ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2` и все legacy-ветки за ними (≈ −4,5 тыс. строк). Прохождение теста, сохранение, завершение и конструктор работают только через V2 RPC/API.
+- Остаются эксплуатационные настройки: `ASSESSMENT_ASYNC_SCORING_V2` (нужен worker/scheduler) и `PERFORMANCE_TELEMETRY_ENABLED`.
+- Удалённая БД не менялась. Неизвестно, применены ли на удалённой БД V2-миграции, без которых код теперь не работает (session lease/answer v2, section read/save/prefetch, overview, completion v2, builder v2): до деплоя сверить с `supabase/migrations/`.
+- Проверки локально: lint, typecheck, `npm test` 533/533, build; browser-сценарии navigation 22/22, builder-editor 7/7, builder-import 8/8. Staging smoke не выполнялся.
+- Следующий шаг: коммит этапа 1; затем 1b (разбить `candidate-test-session.tsx` на хуки, переименовать флаг async scoring) и этап 2 — нужно решение по «Универсальной карте потенциала» (перевести на V2 или удалить).
 
 ## Предыдущий этап (2026-09-27)
 

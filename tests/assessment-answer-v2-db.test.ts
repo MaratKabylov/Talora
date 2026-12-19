@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
-import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compileFunction } from "node:vm";
 import { PGlite } from "@electric-sql/pglite";
-import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
-import { z } from "zod";
-import * as forcedChoice from "../lib/forced-choice.ts";
-import * as multipleChoice from "../lib/answers/multiple-choice.ts";
-import * as presentation from "../lib/tests/presentation-settings.ts";
-import * as structured from "../lib/structured-questions.ts";
 import type { AssessmentAnswerDraft } from "../lib/assessment/session-control.ts";
 
 const id = (n: number) => `f4000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -36,41 +28,13 @@ async function database() {
   } catch (error) { await db.close(); throw error; }
 }
 
-function v1Normalizer() {
-  const dependencies: Record<string, unknown> = {
-    "node:crypto": crypto, zod: { z }, "@/lib/supabase/admin": {},
-    "@/lib/forced-choice": forcedChoice, "@/lib/answers/multiple-choice": multipleChoice,
-    "@/lib/tests/presentation-settings": presentation, "@/lib/structured-questions": structured,
-    "./session-control-v2": {}, "./completion": {}, "./data": {},
-    "@/lib/employee-assessments/completion": {}, "@/lib/employee-assessments/public-data": {},
-  };
-  const { outputText } = transpileModule(read("../lib/assessment/session-control.ts"), {
-    compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
-  });
-  // Expose the real private V1 normalizer only inside this test VM.
-  const exports = {} as { normalize: (access: unknown, questionId: string, draft: AssessmentAnswerDraft, finalize: boolean) => Promise<unknown> };
-  compileFunction(`${outputText}\nexports.normalize = answerRowForDraft;`, ["exports", "require"])(exports, (specifier: string) => {
-    assert.ok(Object.hasOwn(dependencies, specifier), `Unexpected dependency ${specifier}`);
-    return dependencies[specifier];
-  });
-  return (questionType: string, settings: Record<string, unknown>, draft: AssessmentAnswerDraft, finalize: boolean) => {
-    const admin = { from: (table: string) => {
-      const query = {
-        select: () => query, eq: () => query,
-        maybeSingle: async () => ({ error: null, data: table === "questions" ? {
-          id: id(10), section_id: id(5), question_type: questionType, settings_json: settings,
-          answer_options: [20, 21, 22].map(n => ({ id: id(n), match_target_id: id(n + 10), is_correct: n === 20 })),
-        } : { id: id(5) } }),
-      };
-      return query;
-    } };
-    return exports.normalize({ admin, session: { test_version_id: id(3) } }, id(10), draft, finalize);
-  };
-}
+// Expected results were captured from the removed V1 JavaScript normalizer
+// (lib/assessment/session-control.ts before the legacy removal) and pinned here.
+const v1Expected = JSON.parse(read("./fixtures/answer-normalization-v1.json")) as Record<string,
+  { status: "fulfilled"; value: unknown } | { status: "rejected" }>;
 
-test("SQL answer normalization matches the real V1 code on all answer types", async (t) => {
+test("SQL answer normalization matches the pinned V1 results on all answer types", async (t) => {
   const db = await database();
-  const normalize = v1Normalizer();
   type Example = { name: string; type: string; draft: AssessmentAnswerDraft; settings?: Record<string, unknown>; finalize?: boolean };
   const examples: Example[] = [
     { name: "single empty", type: "single_choice", draft: {} },
@@ -126,11 +90,12 @@ test("SQL answer normalization matches the real V1 code on all answer types", as
     for (const example of examples) {
       await t.test(example.name, async () => {
         await db.query("update public.questions set question_type = $1, settings_json = $2", [example.type, JSON.stringify(example.settings ?? {})]);
-        const expected = await Promise.allSettled([normalize(example.type, example.settings ?? {}, example.draft, example.finalize ?? false)]);
+        const expected = v1Expected[example.name];
+        assert.ok(expected, `Missing pinned V1 result for ${example.name}`);
         const result = await Promise.allSettled([db.query<{ answer: unknown }>("select public.normalize_assessment_answer_v2($1,$2,$3) as answer", [id(10), JSON.stringify(example.draft), example.finalize ?? false])]);
-        assert.equal(result[0].status, expected[0].status);
-        if (expected[0].status === "fulfilled" && result[0].status === "fulfilled") {
-          assert.deepEqual(result[0].value.rows[0].answer, expected[0].value);
+        assert.equal(result[0].status, expected.status);
+        if (expected.status === "fulfilled" && result[0].status === "fulfilled") {
+          assert.deepEqual(result[0].value.rows[0].answer, expected.value);
         }
       });
     }

@@ -14,8 +14,6 @@ export async function POST(request: NextRequest) {
     ...headers, "Server-Timing": serverTimingValue("assessment.prefetch_section", performance.now() - startedAt),
   } });
   if (!isSameOriginRequest(request)) return respond({ error: "Недопустимый источник запроса." }, 403);
-  if (process.env.ASSESSMENT_SECTION_PREFETCH_V3 !== "true" || process.env.ASSESSMENT_SECTION_READ_V2 !== "true"
-    || process.env.ASSESSMENT_SOFT_NAVIGATION_V2 !== "true") return respond({ error: "Предзагрузка недоступна." }, 409);
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return respond({ error: "Некорректный запрос." }, 400);
   try { return respond(await prefetchAssessmentSection(parsed.data)); }

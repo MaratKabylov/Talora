@@ -90,26 +90,22 @@ test("RPC/DTO errors never fall back; a scoring failure can retry ready without 
   assert.deepEqual(invalid.calls, []);
 });
 
-test("completion route gates flags/origin/identity and protects errors with no-store headers", async () => {
-  const enabled = { ASSESSMENT_COMPLETION_V2: "true", SESSION_CONTROL_V2: "true", ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "true" };
-  function route(env: Record<string, string> = enabled, fail = false) {
+test("completion route checks origin/identity and protects errors with no-store headers", async () => {
+  function route(fail = false) {
     const calls: unknown[] = [];
     const endpoint = load<typeof import("../app/api/assessment/complete/route.ts")>("../app/api/assessment/complete/route.ts", {
       "next/server": next, "@/lib/observability/performance-core": perf, "@/lib/assessment/completion-contract": contract,
       "@/lib/assessment/same-origin": sameOrigin,
       "@/lib/scoring/jobs": { drainScoringJobs: async () => ({ claimed: 0, completed: 0, failed: 0, retried: 0, unresolved: 0 }) },
       "@/lib/assessment/completion-v2": { completeAssessmentSessionV2: async (args: unknown) => { calls.push(args); if (fail) throw Error(token); return { status: "processing" }; } },
-    }, env); return { ...endpoint, calls };
+    }); return { ...endpoint, calls };
   }
   const request = (body: unknown = input, origin = "https://talvia.test", url = "https://talvia.test/api/assessment/complete", host = new URL(url).host) => new next.NextRequest(url, {
     method: "POST", headers: { origin, host, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const good = route(); const response = await good.POST(request({ ...input, answers: "Must not be forwarded" }));
   assert.deepEqual(await response.json(), { status: "processing" }); assert.deepEqual(good.calls, [input]);
   assert.match(response.headers.get("server-timing")!, /assessment_complete/);
-  for (const flag of Object.keys(enabled)) {
-    const off = route({ ...enabled, [flag]: "false" }); const response = await off.POST(request());
-    assert.equal(response.status, 409); assert.match(response.headers.get("cache-control")!, /no-store/); assert.deepEqual(off.calls, []);
-  }
+  assert.match(response.headers.get("cache-control")!, /no-store/);
   const invalid = route(); assert.equal((await invalid.POST(request(input, "https://foreign.test"))).status, 403);
   const alias = route();
   assert.equal((await alias.POST(request(input, "http://127.0.0.1:4333", "http://localhost:4333/api/assessment/complete", "127.0.0.1:4333"))).status, 200);
@@ -117,7 +113,7 @@ test("completion route gates flags/origin/identity and protects errors with no-s
     assert.equal((await invalid.POST(request(body))).status, 400);
   }
   assert.deepEqual(invalid.calls, []);
-  const failed = route(undefined, true); const errorResponse = await failed.POST(request());
+  const failed = route(true); const errorResponse = await failed.POST(request());
   assert.equal(errorResponse.status, 500); assert.ok(!(await errorResponse.text()).includes(token)); assert.equal(failed.calls.length, 1);
 });
 

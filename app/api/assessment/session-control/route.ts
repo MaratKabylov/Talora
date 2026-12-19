@@ -5,7 +5,6 @@ import {
   ASSESSMENT_INTEGRITY_EVENT_TYPES,
   autosaveCandidateAnswer,
   claimCandidateSession,
-  completeOneQuestionCandidateSession,
   expireCandidateSessionIfNeeded,
   heartbeatCandidateSession,
   recordCandidateSessionEvent,
@@ -72,10 +71,6 @@ const requestSchema = z.discriminatedUnion("operation", [
   }),
   z.object({
     ...identityShape,
-    operation: z.literal("complete"),
-  }),
-  z.object({
-    ...identityShape,
     clientEventId: z.string().uuid(),
     operation: z.literal("expire"),
   }),
@@ -133,9 +128,7 @@ export async function POST(request: NextRequest) {
               ? recordCandidateSessionEvent(input)
               : input.operation === "autosave"
                 ? autosaveCandidateAnswer(input)
-                : input.operation === "complete"
-                  ? completeOneQuestionCandidateSession(input)
-                  : expireCandidateSessionIfNeeded(input),
+                : expireCandidateSessionIfNeeded(input),
       { correlationId },
     );
 

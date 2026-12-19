@@ -1,23 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureServerOperation } from "@/lib/observability/server-performance";
 import { sanitizeRichTextValue } from "@/lib/rich-text.server";
-import { getDisplayOptions } from "@/lib/answers/option-shuffle";
 import type { QuestionType } from "@/lib/tests/builder-constants";
-import { getTestContentBlocks } from "@/lib/tests/content-blocks";
 import {
   normalizePresentationSettings,
   type TestPresentationSettings,
 } from "@/lib/tests/presentation-settings";
-import type { QuestionSettings } from "@/lib/tests/remediation";
-import {
-  createDeterministicShuffledIds,
-  isStructuredQuestion,
-  normalizeMatchingScoringMode,
-  normalizeOrderingScoringMode,
-  validateOrderingAnswer,
-  type MatchingScoringMode,
-  type OrderingScoringMode,
-} from "@/lib/structured-questions";
+import type { MatchingScoringMode, OrderingScoringMode } from "@/lib/structured-questions";
 
 type InvitationStatus =
   | "created"
@@ -91,42 +80,6 @@ type SessionRecord = {
   started_at: string | null;
   status: "not_started" | "in_progress" | "completed" | "expired" | "cancelled";
   test_version_id: string;
-};
-
-type OptionRecord = {
-  id: string;
-  match_target_id: string;
-  match_text: string | null;
-  order_index: number;
-  text: string;
-};
-
-type QuestionRecord = {
-  answer_options?: OptionRecord[] | null;
-  description: string | null;
-  id: string;
-  order_index: number;
-  question_type: QuestionType;
-  settings_json: QuestionSettings | null;
-  text: string;
-};
-
-type SectionRecord = {
-  description: string | null;
-  id: string;
-  order_index: number;
-  questions?: QuestionRecord[] | null;
-  settings_json: unknown;
-  title: string;
-};
-
-type AnswerRecord = {
-  answer_json: Record<string, unknown> | null;
-  answer_text: string | null;
-  is_correct: boolean | null;
-  question_id: string;
-  selected_option_id: string | null;
-  time_spent_seconds: number | null;
 };
 
 export type AssessmentTest = {
@@ -228,20 +181,6 @@ export type FlowSection = {
   id: string;
   questions: FlowQuestion[];
   title: string;
-};
-
-export type AssessmentQuestionPageData = {
-  answers: Record<string, {
-    answerJson: Record<string, unknown>;
-    answerText: string | null;
-    isCorrect: boolean | null;
-    selectedOptionId: string | null;
-    timeSpentSeconds: number | null;
-  }>;
-  assessment: ActiveAssessment;
-  questions: FlowQuestion[];
-  sections: FlowSection[];
-  session: AssessmentSession;
 };
 
 function related<T>(value: T | T[] | null) {
@@ -421,186 +360,5 @@ async function getAssessmentByTokenUninstrumented(token: string): Promise<Assess
 export function getAssessmentByToken(token: string): Promise<AssessmentAvailability> {
   return measureServerOperation("assessment.load_candidate", () =>
     getAssessmentByTokenUninstrumented(token),
-  );
-}
-
-async function getAssessmentQuestionPageDataUninstrumented(
-  token: string,
-  sessionId: string,
-  currentAssessment?: ActiveAssessment,
-): Promise<AssessmentQuestionPageData | null> {
-  const assessment = currentAssessment ?? (await getAssessmentByToken(token));
-
-  if (assessment.availability !== "active" && assessment.availability !== "completed") {
-    return null;
-  }
-
-  const session = assessment.sessions.find((entry) => entry.id === sessionId);
-  if (!session) {
-    return null;
-  }
-
-  const admin = createAdminClient();
-  const [{ data: sectionsData, error: sectionsError }, { data: answersData, error: answersError }] =
-    await Promise.all([
-      admin
-        .from("test_sections")
-        .select(
-          "id, title, description, order_index, settings_json, questions(id, question_type, text, description, order_index, settings_json, answer_options(id, text, match_text, match_target_id, order_index))",
-        )
-        .eq("test_version_id", session.test.versionId),
-      admin
-        .from("candidate_answers")
-        .select("question_id, selected_option_id, answer_text, answer_json, is_correct, time_spent_seconds")
-        .eq("session_id", session.id),
-    ]);
-
-  if (sectionsError || answersError) {
-    throw new Error("Unable to load candidate assessment questions.");
-  }
-
-  const sectionRecords = ((sectionsData ?? []) as unknown as SectionRecord[]).sort(
-    (left, right) => left.order_index - right.order_index || left.id.localeCompare(right.id),
-  );
-  const answerRecords = (answersData ?? []) as AnswerRecord[];
-  const answerByQuestion = new Map(
-    answerRecords.map((answer) => [answer.question_id, answer]),
-  );
-  const remediationParentByTarget = new Map<string, string>();
-  for (const question of sectionRecords.flatMap((section) => section.questions ?? [])) {
-    const remediationQuestionId = question.settings_json?.remediationQuestionId;
-    if (typeof remediationQuestionId === "string") {
-      remediationParentByTarget.set(remediationQuestionId, question.id);
-    }
-  }
-
-  const sections = sectionRecords
-    .map((section) => ({
-      contentBlocks: getTestContentBlocks(section.settings_json).map((block) => ({
-        ...block,
-        description: sanitizeRichTextValue(block.description),
-      })),
-      description: sanitizeRichTextValue(section.description),
-      id: section.id,
-      questions: (section.questions ?? [])
-        .sort((left, right) => left.order_index - right.order_index || left.id.localeCompare(right.id))
-        .map((question) => {
-          const settings = question.settings_json ?? {};
-          const answer = answerByQuestion.get(question.id);
-          const remediationQuestionId =
-            typeof settings.remediationQuestionId === "string"
-              ? settings.remediationQuestionId
-              : null;
-
-          const canonicalOptions = (question.answer_options ?? [])
-            .slice()
-            .sort((left, right) => left.order_index - right.order_index);
-          const structured = isStructuredQuestion(settings);
-          const savedOrdering = validateOrderingAnswer(
-            { orderedOptionIds: answer?.answer_json?.orderedOptionIds },
-            canonicalOptions.map((option) => option.id),
-          );
-          const shouldShuffleChoiceOptions =
-            (question.question_type === "single_choice" ||
-              question.question_type === "multiple_choice") &&
-            settings.shuffleOptions === true;
-          const presentedOptionIds =
-            question.question_type === "ordering" && structured
-              ? savedOrdering.ok
-                ? savedOrdering.answer.orderedOptionIds
-                : createDeterministicShuffledIds(
-                    canonicalOptions.map((option) => option.id),
-                    `${session.id}:${question.id}:ordering`,
-                  )
-              : getDisplayOptions({
-                  attemptId: session.id,
-                  options: canonicalOptions,
-                  questionId: question.id,
-                  shuffle: shouldShuffleChoiceOptions,
-                }).map((option) => option.id);
-          const optionById = new Map(canonicalOptions.map((option) => [option.id, option]));
-          const matchingTargetIds = createDeterministicShuffledIds(
-            canonicalOptions.map((option) => option.match_target_id),
-            `${session.id}:${question.id}:matching`,
-          );
-          const targetById = new Map(
-            canonicalOptions.flatMap((option) =>
-              option.match_text
-                ? [[option.match_target_id, { id: option.match_target_id, text: option.match_text }] as const]
-                : [],
-            ),
-          );
-
-          return {
-            description: sanitizeRichTextValue(question.description),
-            id: question.id,
-            incorrectFeedback:
-              answer?.is_correct === false && typeof settings.incorrectFeedback === "string"
-                ? settings.incorrectFeedback
-                : null,
-            isRequired: settings.required ?? true,
-            maxSelections:
-              typeof settings.maxSelections === "number"
-                ? settings.maxSelections
-                : canonicalOptions.length,
-            minSelections:
-              typeof settings.minSelections === "number"
-                ? settings.minSelections
-                : settings.required === false
-                  ? 0
-                  : 1,
-            isStructured: structured,
-            matchingScoringMode: normalizeMatchingScoringMode(settings.matchingScoringMode),
-            matchingTargets: matchingTargetIds.flatMap((id) => {
-              const target = targetById.get(id);
-              return target ? [target] : [];
-            }),
-            forcedChoiceMode: settings.mode === "most_least" ? settings.mode : null,
-            options: presentedOptionIds.flatMap((id) => {
-              const option = optionById.get(id);
-              return option ? [{ id: option.id, text: option.text }] : [];
-            }),
-            orderIndex: question.order_index,
-            orderingScoringMode: normalizeOrderingScoringMode(settings.orderingScoringMode),
-            questionType: question.question_type,
-            remediationParentId: remediationParentByTarget.get(question.id) ?? null,
-            remediationQuestionId,
-            scaleMax: typeof settings.max === "number" ? settings.max : 5,
-            scaleMin: typeof settings.min === "number" ? settings.min : 1,
-            sectionTitle: section.title,
-            text: question.text,
-          };
-        }),
-      title: section.title,
-    }));
-  const questions = sections.flatMap((section) => section.questions);
-
-  return {
-    answers: Object.fromEntries(
-      answerRecords.map((answer) => [
-        answer.question_id,
-        {
-          answerJson: answer.answer_json ?? {},
-          answerText: answer.answer_text,
-          isCorrect: answer.is_correct,
-          selectedOptionId: answer.selected_option_id,
-          timeSpentSeconds: answer.time_spent_seconds,
-        },
-      ]),
-    ),
-    assessment,
-    questions,
-    sections,
-    session,
-  };
-}
-
-export function getAssessmentQuestionPageData(
-  token: string,
-  sessionId: string,
-  currentAssessment?: ActiveAssessment,
-): Promise<AssessmentQuestionPageData | null> {
-  return measureServerOperation("assessment.load_question_candidate", () =>
-    getAssessmentQuestionPageDataUninstrumented(token, sessionId, currentAssessment),
   );
 }

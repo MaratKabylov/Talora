@@ -14,18 +14,9 @@ import {
 } from "react";
 
 import { QuestionResponseFields } from "@/components/assessment/question-response-fields";
-import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RichTextContent } from "@/components/ui/rich-text-content";
-import {
-  completeEmptySessionAction,
-  saveCandidateSectionAction,
-} from "@/lib/assessment/actions";
-import {
-  completeEmptyEmployeeAssessmentSessionAction,
-  saveEmployeeAssessmentSectionAction,
-} from "@/lib/employee-assessments/public-actions";
 import { requestedSectionIndex, type AssessmentSectionSnapshot, type PublicFlowQuestion as FlowQuestion, type PublicFlowSection as FlowSection, type SectionSavedAnswer as SavedAnswer } from "@/lib/assessment/section-contract";
 import { fetchAssessmentSection, firstQuestionIndex, saveAssessmentSection, sectionUrl } from "@/lib/assessment/section-navigation";
 import { SectionPrefetchCache } from "@/lib/assessment/section-prefetch";
@@ -62,9 +53,7 @@ type AssessmentTestSessionProps = {
   sessionId: string;
   testInstructions: string | null;
   token: string;
-  onSectionChange?: (snapshot: AssessmentSectionSnapshot) => void;
-  sectionPrefetchEnabled?: boolean;
-  completionEnabled?: boolean;
+  onSectionChange: (snapshot: AssessmentSectionSnapshot) => void;
 };
 
 const DEVICE_STORAGE_KEY = "talvia_assessment_device_id";
@@ -348,8 +337,6 @@ export function AssessmentTestSession({
   testInstructions,
   token,
   onSectionChange,
-  sectionPrefetchEnabled = false,
-  completionEnabled = false,
 }: AssessmentTestSessionProps) {
   const router = useRouter();
   const completionPendingRef = useRef(false);
@@ -370,11 +357,8 @@ export function AssessmentTestSession({
   const questionDirtyRef = useRef(false);
   const questionSubmittingRef = useRef(false);
   const sectionSubmittingRef = useRef(false);
-  const legacySubmissionReadyRef = useRef(false);
   const mountedRef = useRef(true);
   const [sectionSaving, setSectionSaving] = useState(false);
-  const [clientId, setClientId] = useState("");
-  const [deviceId, setDeviceId] = useState("");
   const [deadlineAt, setDeadlineAt] = useState(initialDeadlineAt);
   const [integrityNotice, setIntegrityNotice] = useState<string | null>(null);
   const [lockState, setLockState] = useState<LockState>("checking");
@@ -435,7 +419,6 @@ export function AssessmentTestSession({
   const assessmentPath =
     assessmentType === "employee" ? `/employee-assessment/${token}` : `/assessment/${token}`;
   const testPath = `${assessmentPath}/test/${sessionId}`;
-  const softNavigation = Boolean(onSectionChange);
   const currentSectionUrlRef = useRef(sectionUrl(testPath, sectionIndex, reviewMode));
   const activeQuestion =
     isOneQuestion && currentQuestionIndex >= 0
@@ -491,7 +474,7 @@ export function AssessmentTestSession({
       sectionRequestRef.current?.abort();
       sectionPrefetch.clear();
       navigatingRef.current = true;
-      if (completionEnabled && safeAssessmentDestination(response.redirectTo, { assessmentType, token })) {
+      if (safeAssessmentDestination(response.redirectTo, { assessmentType, token })) {
         setTerminalNavigating(true);
         try { router.replace(response.redirectTo); }
         catch (error) { navigatingRef.current = false; setTerminalNavigating(false); throw error; }
@@ -511,7 +494,7 @@ export function AssessmentTestSession({
         : null,
     );
     setLockState("active");
-  }, [sectionPrefetch, completionEnabled, assessmentType, token, router]);
+  }, [sectionPrefetch, assessmentType, token, router]);
 
   const identity = useCallback(
     () => ({
@@ -666,8 +649,6 @@ export function AssessmentTestSession({
 
       clientIdRef.current = nextClientId;
       deviceIdRef.current = nextDeviceId;
-      setClientId(nextClientId);
-      setDeviceId(nextDeviceId);
 
       try {
         const response = await postControl({
@@ -796,7 +777,7 @@ export function AssessmentTestSession({
     (questionId: string) => {
       const form = formRef.current;
       const question = questionsById.get(questionId);
-      if (!mountedRef.current || !form || !question || lockState !== "active" || (softNavigation && isOneQuestion) || sectionSubmittingRef.current || completionPendingRef.current) {
+      if (!mountedRef.current || !form || !question || lockState !== "active" || isOneQuestion || sectionSubmittingRef.current || completionPendingRef.current) {
         return;
       }
 
@@ -865,7 +846,6 @@ export function AssessmentTestSession({
       markQuestionTimeSaved,
       questionTimeSeconds,
       questionsById,
-      softNavigation,
       isOneQuestion,
     ],
   );
@@ -946,7 +926,7 @@ export function AssessmentTestSession({
   );
 
   function handleInput(event: FormEvent<HTMLFormElement>) {
-    if (softNavigation) questionDirtyRef.current = true;
+    questionDirtyRef.current = true;
     const target = event.target;
     const questionId = questionIdFromTarget(target);
     if (questionId) {
@@ -961,7 +941,7 @@ export function AssessmentTestSession({
   }
 
   function handleChange(event: FormEvent<HTMLFormElement>) {
-    if (softNavigation) questionDirtyRef.current = true;
+    questionDirtyRef.current = true;
     const target = event.target;
     const questionId = questionIdFromTarget(target);
     if (questionId) {
@@ -998,7 +978,7 @@ export function AssessmentTestSession({
   }
 
   function handleOneQuestionChange(event: FormEvent<HTMLFormElement>) {
-    if (softNavigation) questionDirtyRef.current = true;
+    questionDirtyRef.current = true;
     const questionId = questionIdFromTarget(event.target);
     if (questionId) {
       startQuestionTimer(questionId);
@@ -1083,26 +1063,6 @@ export function AssessmentTestSession({
     }
   }
 
-  async function completeOneQuestionSession() {
-    if (completionEnabled) { await completeSavedSession(); return; }
-    setQuestionError(null);
-    setSaveState("saving");
-    try {
-      const response = await postControl({ ...identity(), operation: "complete" });
-      applyControlResponse(response);
-      if (response.status === "active") {
-        setSaveState("saved");
-      }
-    } catch {
-      setSaveState(navigator.onLine ? "error" : "offline");
-      setQuestionError(
-        navigator.onLine
-          ? "Не удалось завершить тест. Повторите попытку."
-          : "Нет соединения. Ответы сохранены; завершите тест после восстановления сети.",
-      );
-    }
-  }
-
   async function handleOneQuestionSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = activeQuestion;
@@ -1175,20 +1135,11 @@ export function AssessmentTestSession({
       }
 
       if (sectionIndex < sectionCount - 1) {
-        if (softNavigation) {
-          await navigateToSection(sectionIndex + 1, presentationSettings.allowBack && reviewMode);
-          return;
-        }
-        navigatingRef.current = true;
-        window.location.assign(
-          `${assessmentPath}/test/${sessionId}?section=${sectionIndex + 1}${
-            presentationSettings.allowBack && reviewMode ? "&review=1" : ""
-          }`,
-        );
+        await navigateToSection(sectionIndex + 1, presentationSettings.allowBack && reviewMode);
         return;
       }
 
-      await completeOneQuestionSession();
+      await completeSavedSession();
     } catch (error) {
       setSaveState(navigator.onLine ? "error" : "offline");
       setQuestionError(
@@ -1206,7 +1157,7 @@ export function AssessmentTestSession({
 
   useEffect(() => {
     const clear = () => sectionPrefetch.clear();
-    if (!sectionPrefetchEnabled || !softNavigation || lockState !== "active" || reviewMode
+    if (lockState !== "active" || reviewMode
       || !section || sectionIndex + 1 >= sectionCount) { clear(); return; }
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     if (!navigator.onLine || connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType ?? "")) { clear(); return; }
@@ -1217,13 +1168,13 @@ export function AssessmentTestSession({
     }, 500);
     window.addEventListener("offline", clear);
     return () => { clearTimeout(timer); window.removeEventListener("offline", clear); clear(); };
-  }, [sectionPrefetch, sectionPrefetchEnabled, softNavigation, lockState, reviewMode, section, sectionIndex, sectionCount, assessmentType, token, sessionId]);
+  }, [sectionPrefetch, lockState, reviewMode, section, sectionIndex, sectionCount, assessmentType, token, sessionId]);
 
   async function navigateToSection(index: number, review: boolean, historyMode: "push" | "replace" = "push") {
     const restoreUrl = () => {
       if (historyMode === "replace") window.history.replaceState(null, "", currentSectionUrlRef.current);
     };
-    if (!softNavigation || !mountedRef.current || sectionRequestRef.current || navigatingRef.current || completionPendingRef.current || lockState !== "active") {
+    if (!mountedRef.current || sectionRequestRef.current || navigatingRef.current || completionPendingRef.current || lockState !== "active") {
       restoreUrl(); return;
     }
     if (questionDirtyRef.current || (historyMode === "replace"
@@ -1245,7 +1196,7 @@ export function AssessmentTestSession({
     pauseQuestionTimer();
     const startedAt = performance.now();
     try {
-      const cached = sectionPrefetchEnabled && !review
+      const cached = !review
         ? sectionPrefetch.ready({ assessmentType, token, sessionId, sectionIndex }, index) : undefined;
       // Never wait for speculative work on the critical path.
       sectionPrefetch.abortPending();
@@ -1265,7 +1216,7 @@ export function AssessmentTestSession({
       setCurrentQuestionIndex(firstQuestionIndex(next));
       setNavigatedSection(next);
       setSaveState("idle");
-      onSectionChange?.(next);
+      onSectionChange(next);
       const url = sectionUrl(testPath, next.sectionIndex, next.reviewMode);
       if (historyMode === "push" && url !== currentSectionUrlRef.current) window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
@@ -1289,7 +1240,6 @@ export function AssessmentTestSession({
   const navigateSectionRef = useRef(navigateToSection);
   useEffect(() => { navigateSectionRef.current = navigateToSection; });
   useEffect(() => {
-    if (!softNavigation) return;
     window.history.replaceState(null, "", currentSectionUrlRef.current);
     const handlePop = () => {
       const url = new URL(window.location.href);
@@ -1301,13 +1251,13 @@ export function AssessmentTestSession({
       window.removeEventListener("popstate", handlePop);
       sectionRequestRef.current?.abort();
     };
-  }, [softNavigation, testPath]);
+  }, [testPath]);
 
   function goToPreviousQuestion() {
     if (!presentationSettings.allowBack || !activeQuestion || sectionRequestRef.current || questionSubmittingRef.current) {
       return;
     }
-    if (softNavigation && questionDirtyRef.current) {
+    if (questionDirtyRef.current) {
       setQuestionError("Подтвердите текущий ответ перед переходом. Введенные данные остались на экране.");
       return;
     }
@@ -1318,14 +1268,7 @@ export function AssessmentTestSession({
       return;
     }
     if (sectionIndex > 0) {
-      if (softNavigation) {
-        void navigateToSection(sectionIndex - 1, true);
-        return;
-      }
-      navigatingRef.current = true;
-      window.location.assign(
-        `${assessmentPath}/test/${sessionId}?section=${sectionIndex - 1}&review=1`,
-      );
+      void navigateToSection(sectionIndex - 1, true);
     }
   }
 
@@ -1361,20 +1304,7 @@ export function AssessmentTestSession({
             : isOneQuestion
               ? "Ответ сохраняется по кнопке «Ответить и далее»"
               : "Автосохранение включено";
-  const completeEmptyAction =
-    assessmentType === "employee"
-      ? completeEmptyEmployeeAssessmentSessionAction
-      : completeEmptySessionAction;
-  const saveSectionAction =
-    assessmentType === "employee"
-      ? saveEmployeeAssessmentSectionAction
-      : saveCandidateSectionAction;
-
   async function handleSectionSubmit(event: FormEvent<HTMLFormElement>) {
-    if (!softNavigation || legacySubmissionReadyRef.current) {
-      navigatingRef.current = true;
-      return;
-    }
     event.preventDefault();
     if (!section || sectionSubmittingRef.current || sectionRequestRef.current || lockState !== "active") return;
     const form = event.currentTarget;
@@ -1415,11 +1345,8 @@ export function AssessmentTestSession({
       setSaveState("saved");
       questionDirtyRef.current = false;
       if (direction === "next" && sectionIndex === sectionCount - 1 && !response.needsRemediation) {
-        if (completionEnabled) { await completeSavedSession(); return; }
-        // The last batch is confirmed, including remediation. Keep completion/scoring
-        // on the native Server Action path; its repeated save is idempotent.
-        legacySubmissionReadyRef.current = true;
-        try { form.requestSubmit(submitter); } finally { legacySubmissionReadyRef.current = false; }
+        // The last batch is confirmed, including remediation.
+        await completeSavedSession();
         return;
       }
       await navigateToSection(response.nextSectionIndex, false);
@@ -1527,7 +1454,7 @@ export function AssessmentTestSession({
 
       <div
         aria-busy={sectionLoading || sectionSaving}
-        inert={completionPending || sectionLoading || sectionSaving || (softNavigation && isOneQuestion && saveState === "saving") || undefined}
+        inert={completionPending || sectionLoading || sectionSaving || (isOneQuestion && saveState === "saving") || undefined}
         onCopyCapture={(event) => handleClipboard(event, "clipboard_copy")}
         onCutCapture={(event) => handleClipboard(event, "clipboard_cut")}
         onPasteCapture={(event) => handleClipboard(event, "clipboard_paste")}
@@ -1539,18 +1466,14 @@ export function AssessmentTestSession({
               <CardDescription>Перейдите к следующему тесту в пакете оценки.</CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
-              <form action={completeEmptyAction} onSubmit={event => {
-                if (completionEnabled) { event.preventDefault(); void completeSavedSession(); }
-                else navigatingRef.current = true;
-              }}>
-                <input name="token" type="hidden" value={token} />
-                <input name="sessionId" type="hidden" value={sessionId} />
-                <input name="clientId" type="hidden" value={clientId} />
-                <input name="deviceId" type="hidden" value={deviceId} />
-                <PendingSubmitButton className="w-full sm:w-auto" pendingText="Переходим..." type="submit">
-                  Продолжить
-                </PendingSubmitButton>
-              </form>
+              <Button
+                className="w-full sm:w-auto"
+                disabled={completionSubmitting || lockState !== "active"}
+                onClick={() => void completeSavedSession()}
+                type="button"
+              >
+                {completionSubmitting ? "Переходим..." : "Продолжить"}
+              </Button>
             </CardContent>
           </Card>
         ) : (
@@ -1640,8 +1563,7 @@ export function AssessmentTestSession({
                         inputPrefix={`q_${activeQuestion.id}`}
                         key={activeQuestion.id}
                         onAnswerChange={() => {
-                          if (softNavigation) questionDirtyRef.current = true;
-                          else scheduleAutosave(activeQuestion.id, 0);
+                          questionDirtyRef.current = true;
                         }}
                         question={
                           activeQuestion.remediationParentId
@@ -1714,18 +1636,17 @@ export function AssessmentTestSession({
                     <Button
                       disabled={saveState === "saving"}
                       onClick={() => {
-                        if (softNavigation && sectionIndex < sectionCount - 1) void navigateToSection(sectionIndex + 1, presentationSettings.allowBack && reviewMode);
-                        else void completeOneQuestionSession();
+                        if (sectionIndex < sectionCount - 1) void navigateToSection(sectionIndex + 1, presentationSettings.allowBack && reviewMode);
+                        else void completeSavedSession();
                       }}
                       type="button"
                     >
-                      {saveState === "saving" ? "Завершаем..." : softNavigation && sectionIndex < sectionCount - 1 ? "Следующая секция" : "Завершить тест"}
+                      {saveState === "saving" ? "Завершаем..." : sectionIndex < sectionCount - 1 ? "Следующая секция" : "Завершить тест"}
                     </Button>
                   </div>
                 )
               ) : (
               <form
-                action={saveSectionAction}
                 className="space-y-8"
                 onBlurCapture={handleBlur}
                 onChangeCapture={handleChange}
@@ -1733,11 +1654,6 @@ export function AssessmentTestSession({
                 onSubmit={handleSectionSubmit}
                 ref={formRef}
               >
-                <input name="token" type="hidden" value={token} />
-                <input name="sessionId" type="hidden" value={sessionId} />
-                <input name="sectionIndex" type="hidden" value={sectionIndex} />
-                <input name="clientId" type="hidden" value={clientId} />
-                <input name="deviceId" type="hidden" value={deviceId} />
                 {sectionContent.length === 0 ? (
                   <p className="text-sm text-muted-foreground">В этой секции нет вопросов.</p>
                 ) : (
@@ -1788,7 +1704,7 @@ export function AssessmentTestSession({
                         answer={sessionAnswers[question.id] ?? null}
                         inputPrefix={`q_${question.id}`}
                         onAnswerChange={() => {
-                          if (softNavigation) questionDirtyRef.current = true;
+                          questionDirtyRef.current = true;
                           scheduleAutosave(question.id, 0);
                         }}
                         question={
@@ -1815,28 +1731,28 @@ export function AssessmentTestSession({
                 {questionError ? <p className="text-sm text-destructive" role="alert">{questionError}</p> : null}
                 <div className="-mx-6 -mb-6 flex flex-col-reverse gap-3 border-t bg-background/95 px-6 py-4 sm:mx-0 sm:mb-0 sm:flex-row sm:justify-between sm:border-0 sm:p-0">
                   {sectionIndex > 0 && presentationSettings.allowBack ? (
-                    <PendingSubmitButton
+                    <Button
                       className="w-full sm:w-auto"
+                      disabled={sectionSaving}
                       name="direction"
-                      pendingText="Сохраняем..."
                       type="submit"
                       value="previous"
+                      variant="outline"
                     >
-                      Назад
-                    </PendingSubmitButton>
+                      {sectionSaving ? "Сохраняем..." : "Назад"}
+                    </Button>
                   ) : (
                     <span className="hidden sm:block" />
                   )}
-                  <PendingSubmitButton
+                  <Button
                     className="w-full sm:w-auto"
-                    disabled={!areSectionForcedChoicesComplete}
+                    disabled={sectionSaving || !areSectionForcedChoicesComplete}
                     name="direction"
-                    pendingText="Сохраняем ответы..."
                     type="submit"
                     value="next"
                   >
-                    {sectionIndex === sectionCount - 1 ? "Завершить тест" : "Сохранить и далее"}
-                  </PendingSubmitButton>
+                    {sectionSaving ? "Сохраняем ответы..." : sectionIndex === sectionCount - 1 ? "Завершить тест" : "Сохранить и далее"}
+                  </Button>
                 </div>
               </form>
               )}

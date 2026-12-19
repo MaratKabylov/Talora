@@ -34,10 +34,6 @@ export async function POST(request: NextRequest) {
     headers: { ...headers, "Server-Timing": serverTimingValue("assessment.save_section", performance.now() - startedAt) }, status,
   });
   if (!isSameOriginRequest(request)) return respond({ error: "Недопустимый источник запроса." }, 403);
-  if (process.env.ASSESSMENT_SECTION_SAVE_V2 !== "true" || process.env.SESSION_CONTROL_V2 !== "true"
-    || process.env.ASSESSMENT_SOFT_NAVIGATION_V2 !== "true" || process.env.ASSESSMENT_SECTION_READ_V2 !== "true") {
-    return respond({ error: "Новый режим сохранения недоступен. Обновите страницу после подтверждения ответов." }, 409);
-  }
   const parsed = sectionSaveSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     recordSafeFailure(parsed.error, headers["x-request-id"]);

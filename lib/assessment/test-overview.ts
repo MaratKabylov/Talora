@@ -5,8 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { measureServerOperation } from "@/lib/observability/server-performance";
 import { sanitizeRichTextValue } from "@/lib/rich-text.server";
 import { normalizePresentationSettings } from "@/lib/tests/presentation-settings";
-import type { AssessmentAvailability } from "./data";
-import type { EmployeeAssessmentAvailability } from "@/lib/employee-assessments/public-data";
 
 const unavailableSchema = z.object({
   availability: z.enum(["invalid", "expired", "cancelled", "completed", "needs_consent"]),
@@ -32,36 +30,9 @@ const activeSchema = z.object({
 });
 const overviewSchema = z.union([unavailableSchema, activeSchema]);
 export type AssessmentTestOverview = z.infer<typeof overviewSchema>;
-type LegacyOverview = AssessmentAvailability | EmployeeAssessmentAvailability;
 type OverviewRequest = { assessmentType: "candidate" | "employee"; token: string; sessionId: string };
 
-// Whitelist even legacy objects: no participant profile, package or other test content.
-export function projectLegacyTestOverview(overview: LegacyOverview, sessionId: string): AssessmentTestOverview {
-  if (overview.availability !== "active") return { availability: overview.availability };
-  if (!overview.consentGivenAt) return { availability: "needs_consent" };
-  const session = overview.sessions.find(entry => entry.id === sessionId);
-  if (!session) return { availability: "invalid" };
-  return {
-    availability: "active",
-    companyName: overview.companyName,
-    contextTitle: "job" in overview ? overview.job.title : overview.assessment.title,
-    sessionCount: overview.sessions.length,
-    completedSessionCount: overview.sessions.filter(entry => entry.status === "completed").length,
-    nextSessionId: overview.sessions.find(entry => entry.status === "in_progress")?.id ?? null,
-    session: {
-      id: session.id, status: session.status, deadlineAt: session.deadlineAt,
-      test: {
-        title: session.test.title, description: session.test.description, instructions: session.test.instructions,
-        presentationSettings: normalizePresentationSettings(session.test.presentationSettings),
-      },
-    },
-  };
-}
-
-export async function getAssessmentTestOverview(request: OverviewRequest, legacyRead: () => Promise<LegacyOverview>): Promise<AssessmentTestOverview> {
-  if (process.env.ASSESSMENT_OVERVIEW_V2 !== "true") {
-    return projectLegacyTestOverview(await legacyRead(), request.sessionId);
-  }
+export async function getAssessmentTestOverview(request: OverviewRequest): Promise<AssessmentTestOverview> {
   if (!/^[a-f0-9]{64}$/i.test(request.token) || !z.string().uuid().safeParse(request.sessionId).success) {
     return { availability: "invalid" };
   }

@@ -1,0 +1,257 @@
+{
+  "single empty": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "single valid": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {},
+      "answer_text": null,
+      "selected_option_id": "f4000000-0000-4000-8000-000000000020"
+    }
+  },
+  "single foreign": {
+    "status": "rejected"
+  },
+  "single uppercase stays case-sensitive": {
+    "status": "rejected"
+  },
+  "multiple empty draft": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "multiple empty required": {
+    "status": "rejected"
+  },
+  "multiple optional skip": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "skipped": true
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "multiple canonical order and duplicates": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "selectedOptionIds": [
+          "f4000000-0000-4000-8000-000000000020",
+          "f4000000-0000-4000-8000-000000000022"
+        ]
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "multiple foreign": {
+    "status": "rejected"
+  },
+  "multiple malformed UUID": {
+    "status": "rejected"
+  },
+  "multiple lower limit": {
+    "status": "rejected"
+  },
+  "multiple upper limit": {
+    "status": "rejected"
+  },
+  "forced incomplete draft": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "forced incomplete finalize": {
+    "status": "rejected"
+  },
+  "forced empty required": {
+    "status": "rejected"
+  },
+  "forced empty optional": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "forced empty draft unsupported mode": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "forced required unsupported mode": {
+    "status": "rejected"
+  },
+  "forced same option": {
+    "status": "rejected"
+  },
+  "forced foreign option": {
+    "status": "rejected"
+  },
+  "forced valid": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "leastOptionId": "f4000000-0000-4000-8000-000000000021",
+        "mostOptionId": "f4000000-0000-4000-8000-000000000020"
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "scale absent": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "scale zero": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "value": 0
+      },
+      "answer_text": "0",
+      "selected_option_id": null
+    }
+  },
+  "scale default minimum": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "value": 1
+      },
+      "answer_text": "1",
+      "selected_option_id": null
+    }
+  },
+  "scale default maximum": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "value": 5
+      },
+      "answer_text": "5",
+      "selected_option_id": null
+    }
+  },
+  "scale out of range": {
+    "status": "rejected"
+  },
+  "scale fraction": {
+    "status": "rejected"
+  },
+  "ordering empty": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "ordering permutation": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "orderedOptionIds": [
+          "f4000000-0000-4000-8000-000000000022",
+          "f4000000-0000-4000-8000-000000000020",
+          "f4000000-0000-4000-8000-000000000021"
+        ]
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "ordering incomplete": {
+    "status": "rejected"
+  },
+  "ordering duplicate": {
+    "status": "rejected"
+  },
+  "ordering foreign": {
+    "status": "rejected"
+  },
+  "legacy ordering text": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {},
+      "answer_text": "C, B, A",
+      "selected_option_id": null
+    }
+  },
+  "matching empty": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "matching partial draft": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "matches": [
+          {
+            "optionId": "f4000000-0000-4000-8000-000000000020",
+            "targetId": "f4000000-0000-4000-8000-000000000031"
+          }
+        ]
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "matching partial finalize": {
+    "status": "rejected"
+  },
+  "matching permutation": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {
+        "matches": [
+          {
+            "optionId": "f4000000-0000-4000-8000-000000000020",
+            "targetId": "f4000000-0000-4000-8000-000000000032"
+          },
+          {
+            "optionId": "f4000000-0000-4000-8000-000000000021",
+            "targetId": "f4000000-0000-4000-8000-000000000031"
+          },
+          {
+            "optionId": "f4000000-0000-4000-8000-000000000022",
+            "targetId": "f4000000-0000-4000-8000-000000000030"
+          }
+        ]
+      },
+      "answer_text": null,
+      "selected_option_id": null
+    }
+  },
+  "matching duplicate target": {
+    "status": "rejected"
+  },
+  "matching foreign target": {
+    "status": "rejected"
+  },
+  "legacy matching text": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {},
+      "answer_text": "A-B",
+      "selected_option_id": null
+    }
+  },
+  "text trims JS whitespace": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {},
+      "answer_text": "Текст",
+      "selected_option_id": null
+    }
+  },
+  "text empty": {
+    "status": "fulfilled",
+    "value": null
+  },
+  "text at UTF16 boundary": {
+    "status": "fulfilled",
+    "value": {
+      "answer_json": {},
+      "answer_text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "selected_option_id": null
+    }
+  },
+  "text exceeds UTF16 limit": {
+    "status": "rejected"
+  }
+}

@@ -14,10 +14,6 @@ export async function POST(request: NextRequest) {
   const respond = (data: unknown, status = 200) => NextResponse.json(data, { status,
     headers: { ...headers, "Server-Timing": serverTimingValue("assessment.complete", performance.now() - startedAt) } });
   if (!isSameOriginRequest(request)) return respond({ error: "Недопустимый источник запроса." }, 403);
-  if (process.env.ASSESSMENT_COMPLETION_V2 !== "true" || process.env.SESSION_CONTROL_V2 !== "true"
-    || process.env.ASSESSMENT_SOFT_NAVIGATION_V2 !== "true" || process.env.ASSESSMENT_SECTION_READ_V2 !== "true") {
-    return respond({ error: "Новый режим завершения отключен. Обновите страницу после сохранения ответов." }, 409);
-  }
   const parsed = completionRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return respond({ error: "Некорректный запрос." }, 400);
   try {

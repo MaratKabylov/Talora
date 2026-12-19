@@ -7,8 +7,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   createSystemDraftFromPublishedVersionAction,
-  publishSystemTestVersionAction,
-  saveSystemTestBuilderDocumentAction,
 } from "@/lib/admin/test-actions";
 import { canManageSystemTests } from "@/lib/admin/constants";
 import { requirePlatformContext } from "@/lib/admin/context";
@@ -19,7 +17,7 @@ import { getAdminSystemBuilderImportSources } from "@/lib/tests/builder-import-d
 import { loadSystemBuilderImportSourceAction } from "@/lib/tests/builder-import-actions";
 import { TEST_VERSION_STATUS_LABELS } from "@/lib/tests/constants";
 import { cn } from "@/lib/utils";
-import { builderSaveV2Enabled, readBuilderSnapshot, builderSnapshotEditorData } from "@/lib/tests/builder-v2-service";
+import { readBuilderSnapshot, builderSnapshotEditorData } from "@/lib/tests/builder-v2-service";
 import { saveSystemBuilderV2Action, publishSystemBuilderV2Action } from "@/lib/tests/builder-v2-actions";
 
 type PageParams = Promise<{ id: string }>;
@@ -37,7 +35,7 @@ export default async function AdminSystemTestBuilderPage({
     searchParams,
     requirePlatformContext(),
   ]);
-  const data = await getAdminSystemTestBuilderData(id, query.version, { metadataOnly: builderSaveV2Enabled() });
+  const data = await getAdminSystemTestBuilderData(id, query.version, { metadataOnly: true });
   if (!data) {
     notFound();
   }
@@ -48,7 +46,7 @@ export default async function AdminSystemTestBuilderPage({
   const importSources = isEditable
     ? await getAdminSystemBuilderImportSources(data.version.id)
     : [];
-  const v2 = isEditable && builderSaveV2Enabled() ? builderSnapshotEditorData(await readBuilderSnapshot(
+  const v2 = isEditable ? builderSnapshotEditorData(await readBuilderSnapshot(
     { userId: context.user.id, companyId: null }, data.template.id, data.version.id)) : null;
   if (v2 && v2.version.status !== "draft") throw new Error("Версия уже опубликована. Обновите страницу.");
 
@@ -134,19 +132,17 @@ export default async function AdminSystemTestBuilderPage({
         </Card>
       ) : null}
 
-      {isEditable ? (
+      {v2 ? (
         <TestBuilderEditor
           key={data.version.id}
           imports={importSources}
           loadImportAction={loadSystemBuilderImportSourceAction}
-          initialSections={v2?.sections ?? data.sections}
-          saveV2={v2 ? { revision: v2.revision, saveAction: saveSystemBuilderV2Action,
-            publishAction: publishSystemBuilderV2Action, returnPath: `/admin/tests/${data.template.id}` } : undefined}
+          initialSections={v2.sections}
+          saveV2={{ revision: v2.revision, saveAction: saveSystemBuilderV2Action,
+            publishAction: publishSystemBuilderV2Action, returnPath: `/admin/tests/${data.template.id}` }}
           previewPath={`/admin/tests/${data.template.id}/preview?version=${data.version.id}`}
-          publishAction={publishSystemTestVersionAction}
-          saveAction={saveSystemTestBuilderDocumentAction}
           templateId={data.template.id}
-          version={v2?.version ?? data.version}
+          version={v2.version}
         />
       ) : (
         <Card className="border-dashed">

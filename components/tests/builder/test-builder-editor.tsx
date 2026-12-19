@@ -9,13 +9,6 @@ import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select } from "@/components/ui/select";
 import { reportClientOperation } from "@/lib/observability/client-performance";
-import {
-  publishTestVersionAction as defaultPublishTestVersionAction,
-} from "@/lib/tests/actions";
-import {
-  saveBuilderDocumentAction as defaultSaveBuilderDocumentAction,
-  type BuilderSaveResult,
-} from "@/lib/tests/builder-actions";
 import type {
   BuilderImportSource,
   BuilderSection,
@@ -38,8 +31,6 @@ export function TestBuilderEditor({
   imports,
   loadImportAction,
   initialSections,
-  publishAction = defaultPublishTestVersionAction,
-  saveAction = defaultSaveBuilderDocumentAction,
   saveV2,
   templateId,
   previewPath,
@@ -48,9 +39,7 @@ export function TestBuilderEditor({
   imports: BuilderImportSource[];
   loadImportAction: BuilderImportAction;
   initialSections: BuilderSection[];
-  publishAction?: (formData: FormData) => Promise<void>;
-  saveAction?: (input: unknown) => Promise<BuilderSaveResult>;
-  saveV2?: { revision: string; saveAction: BuilderV2SaveAction; publishAction: BuilderV2PublishAction; returnPath: string };
+  saveV2: { revision: string; saveAction: BuilderV2SaveAction; publishAction: BuilderV2PublishAction; returnPath: string };
   templateId: string;
   previewPath: string;
   version: TestVersion;
@@ -66,17 +55,14 @@ export function TestBuilderEditor({
   });
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [feedback, setFeedback] = useState("");
-  const revision = useRef(0);
-  const savedRevision = useRef(0);
   const sectionsRef = useRef(sections);
   const versionRef = useRef(version);
-  const saveInFlight = useRef<Promise<boolean> | null>(null);
   const [editSequence, setEditSequence] = useState(0);
   const [publishing, setPublishing] = useState(false);
   const [publicationUncertain, setPublicationUncertain] = useState(false);
   const publicationPending = useRef<BuilderPublishRequest | null>(null);
   const publicationInFlight = useRef(false);
-  const [controller] = useState(() => saveV2 ? createBuilderSaveController({
+  const [controller] = useState(() => createBuilderSaveController({
     initial: serializeBuilderDocument(sections, version, templateId, initialVersion.id, versionTitle),
     revision: saveV2.revision,
     save: async input => {
@@ -91,20 +77,18 @@ export function TestBuilderEditor({
       }
     },
     onState: state => { setStatus(state.status); setFeedback(state.message); },
-  }) : null);
+  }));
   const markChanged = useCallback(() => {
-    revision.current += 1;
     setEditSequence(value => value + 1);
-    if (controller) controller.changed();
-    else { setStatus("dirty"); setFeedback(""); }
+    controller.changed();
   }, [controller]);
   useEffect(() => {
-    controller?.resume();
+    controller.resume();
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (controller?.hasUnsaved() || publicationPending.current) { event.preventDefault(); event.returnValue = ""; }
+      if (controller.hasUnsaved() || publicationPending.current) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("beforeunload", beforeUnload);
-    return () => { controller?.dispose(); window.removeEventListener("beforeunload", beforeUnload); };
+    return () => { controller.dispose(); window.removeEventListener("beforeunload", beforeUnload); };
   }, [controller]);
 
   const updateSections = useCallback(
@@ -148,79 +132,26 @@ export function TestBuilderEditor({
     markChanged();
   };
 
-  const saveOnce = useCallback(async () => {
-    if (saveInFlight.current) return saveInFlight.current;
-
-    const requestedRevision = revision.current;
-    const currentSections = sectionsRef.current;
-    const currentVersion = versionRef.current;
-    setStatus("saving");
-    const input = serializeBuilderDocument(currentSections, currentVersion, templateId, initialVersion.id, versionTitle);
-
-    const request = (async () => {
-      const startedAt = performance.now();
-      try {
-        const result = await saveAction(input);
-        if (!result.ok) {
-          reportClientOperation("builder.autosave", performance.now() - startedAt, "failure");
-          setStatus("error");
-          setFeedback(result.error ?? "Не удалось сохранить изменения.");
-          return false;
-        }
-
-        reportClientOperation("builder.autosave", performance.now() - startedAt, "success");
-        savedRevision.current = requestedRevision;
-        if (revision.current === requestedRevision) {
-          setStatus("saved");
-          setFeedback(
-            `Сохранено ${new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(
-              new Date(result.savedAt ?? Date.now()),
-            )}`,
-          );
-        } else {
-          setStatus("dirty");
-        }
-        return true;
-      } catch {
-        reportClientOperation("builder.autosave", performance.now() - startedAt, "failure");
-        setStatus("error");
-        setFeedback("Не удалось сохранить изменения. Проверьте соединение и повторите попытку.");
-        return false;
-      }
-    })();
-
-    saveInFlight.current = request;
-    void request.finally(() => {
-      if (saveInFlight.current === request) {
-        saveInFlight.current = null;
-      }
-    });
-    return request;
-  }, [initialVersion.id, saveAction, templateId, versionTitle]);
-
-  const save = useCallback(async () => {
-    if (controller) return controller.flush(() => serializeBuilderDocument(sectionsRef.current, versionRef.current, templateId, initialVersion.id, versionTitle));
-    while (savedRevision.current < revision.current) {
-      if (!(await saveOnce())) return false;
-    }
-    return true;
-  }, [controller, initialVersion.id, saveOnce, templateId, versionTitle]);
+  const save = useCallback(
+    () => controller.flush(() => serializeBuilderDocument(sectionsRef.current, versionRef.current, templateId, initialVersion.id, versionTitle)),
+    [controller, initialVersion.id, templateId, versionTitle],
+  );
 
   useEffect(() => {
     if (status !== "dirty" || publishing || publicationPending.current) return;
-    const timer = window.setTimeout(() => void save(), controller ? 2000 : 1200);
+    const timer = window.setTimeout(() => void save(), 2000);
     return () => window.clearTimeout(timer);
-  }, [controller, editSequence, publishing, save, status]);
+  }, [editSequence, publishing, save, status]);
 
   function downloadLocalChanges() {
     const document = serializeBuilderDocument(sectionsRef.current, versionRef.current, templateId, initialVersion.id, versionTitle);
     const url = URL.createObjectURL(new Blob([JSON.stringify({ schemaVersion: "talvia.builder.recovery.v1",
-      revision: controller?.revision(), document }, null, 2)], { type: "application/json" }));
+      revision: controller.revision(), document }, null, 2)], { type: "application/json" }));
     const link = window.document.createElement("a"); link.href = url; link.download = `builder-local-${initialVersion.id}.json`;
     link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function publishV2() {
-    if (!saveV2 || !controller || publicationInFlight.current) return;
+    if (publicationInFlight.current) return;
     publicationInFlight.current = true; setPublishing(true);
     try {
       if (!publicationPending.current) {
@@ -285,21 +216,10 @@ export function TestBuilderEditor({
           <Button disabled={status === "saving" || publishing || publicationUncertain || status === "conflict"} onClick={() => void save()} type="button" variant="outline">
             <Save /> Сохранить
           </Button>
-          {saveV2 ? <>
-            <Button type="button" variant="outline" onClick={downloadLocalChanges}>Скачать локальные изменения</Button>
-            <Button type="button" disabled={publishing || status === "conflict"} onClick={() => void publishV2()}>
-              {publishing ? "Публикуем…" : publicationUncertain ? "Повторить публикацию" : "Опубликовать"}
-            </Button>
-          </> : <form action={publishAction}>
-            <input name="templateId" type="hidden" value={templateId} />
-            <input name="versionId" type="hidden" value={initialVersion.id} />
-            <Button
-              disabled={status === "dirty" || status === "saving" || status === "error"}
-              type="submit"
-            >
-              Опубликовать
-            </Button>
-          </form>}
+          <Button type="button" variant="outline" onClick={downloadLocalChanges}>Скачать локальные изменения</Button>
+          <Button type="button" disabled={publishing || status === "conflict"} onClick={() => void publishV2()}>
+            {publishing ? "Публикуем…" : publicationUncertain ? "Повторить публикацию" : "Опубликовать"}
+          </Button>
         </div>
       </div>
 

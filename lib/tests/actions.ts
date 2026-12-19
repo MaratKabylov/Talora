@@ -11,10 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 import { canManageTests, SCORING_TYPE_VALUES, TEST_TEMPLATE_STATUS_VALUES } from "./constants";
 import { canCreateCompanyTests } from "./permissions";
 import { formatTestVersionTitle } from "./version-title";
-import {
-  validateQuestionsForPublication,
-  type PublicationSection,
-} from "./publication-validation";
 
 const optionalText = (maximum: number) =>
   z.preprocess(
@@ -420,72 +416,6 @@ export async function createTestVersionAction(formData: FormData) {
   redirectWithFeedback(path, "message", "Новая черновая версия создана.");
 }
 
-export async function updateTestVersionAction(formData: FormData) {
-  const templateId = parseId(formData, "templateId");
-  const versionId = parseId(formData, "versionId");
-
-  if (!templateId.success || !versionId.success) {
-    redirect("/dashboard/tests");
-  }
-
-  const context = await requireCompanyContext();
-  const path = getTestPath(templateId.data);
-
-  if (!canManageTests(context.activeCompany.role)) {
-    redirectWithFeedback(path, "error", "У вашей роли нет права изменять версии теста.");
-  }
-
-  const version = parseVersion(formData);
-  if (!version.success) {
-    redirectWithFeedback(path, "error", version.error.issues[0].message);
-  }
-
-  const supabase = await createClient();
-  const template = await findEditableTemplate(supabase, context.activeCompany.id, templateId.data);
-
-  if (!template || template.status !== "active") {
-    redirectWithFeedback(path, "error", "Черновики можно изменять только в активном тесте компании.");
-  }
-  if (process.env.BUILDER_SAVE_V2 === "true") {
-    redirectWithFeedback(path, "error", "Изменяйте параметры версии в конструкторе: там включена защита от одновременного редактирования.");
-  }
-
-  const { data: draftVersion, error: draftLookupError } = await supabase
-    .from("test_versions")
-    .select("id, version_number")
-    .eq("id", versionId.data)
-    .eq("test_template_id", templateId.data)
-    .eq("status", "draft")
-    .maybeSingle();
-
-  if (draftLookupError || !draftVersion) {
-    redirectWithFeedback(path, "error", "Изменять можно только черновую версию.");
-  }
-
-  const { data: updatedVersion, error } = await supabase
-    .from("test_versions")
-    .update({
-      description: sanitizeRichTextValue(version.data.description),
-      duration_minutes: version.data.durationMinutes,
-      instructions: sanitizeRichTextValue(version.data.instructions),
-      scoring_type: version.data.scoringType,
-      title: formatTestVersionTitle(draftVersion.version_number),
-    })
-    .eq("id", versionId.data)
-    .eq("test_template_id", templateId.data)
-    .eq("status", "draft")
-    .select("id")
-    .maybeSingle();
-
-  if (error || !updatedVersion) {
-    redirectWithFeedback(path, "error", "Изменять можно только черновую версию.");
-  }
-
-  revalidatePath(path);
-  revalidatePath("/dashboard/tests");
-  redirectWithFeedback(path, "message", "Черновая версия обновлена.");
-}
-
 export async function archiveTestDraftVersionAction(formData: FormData) {
   const templateId = parseId(formData, "templateId");
   const versionId = parseId(formData, "versionId");
@@ -584,67 +514,9 @@ export async function publishTestVersionAction(formData: FormData) {
     redirectWithFeedback(path, "error", "Публиковать версии можно только в активном тесте компании.");
   }
 
-  if (process.env.BUILDER_SAVE_V2 === "true") {
-    const { publishCurrentBuilderV2 } = await import("./builder-v2-service");
-    const result = await publishCurrentBuilderV2({ userId: context.user.id, companyId: context.activeCompany.id }, templateId.data, versionId.data);
-    if (!result.ok) redirectWithFeedback(path, "error", result.error);
-    revalidatePath(path); revalidatePath("/dashboard/tests");
-    redirectWithFeedback(path, "message", "Версия опубликована и теперь доступна только для чтения.");
-  }
-
-  const { data: draftVersion, error: draftLookupError } = await supabase
-    .from("test_versions")
-    .select(
-      "id, version_number, duration_minutes, scoring_schema_version, assessment_domain, result_shape, scoring_config_json",
-    )
-    .eq("id", versionId.data)
-    .eq("test_template_id", templateId.data)
-    .eq("status", "draft")
-    .maybeSingle();
-
-  if (draftLookupError || !draftVersion) {
-    redirectWithFeedback(path, "error", "Опубликовать можно только черновую версию.");
-  }
-
-  if (!draftVersion.duration_minutes) {
-    redirectWithFeedback(path, "error", "Перед публикацией укажите длительность теста.");
-  }
-
-  const { data: publicationSections, error: publicationContentError } = await supabase
-    .from("test_sections")
-    .select(
-      "questions(id, question_type, points, competency_key, settings_json, scoring_model, scoring_config_json, answer_options(id, text, match_text, is_correct, points, competency_effect_json))",
-    )
-    .eq("test_version_id", versionId.data);
-  if (publicationContentError) {
-    redirectWithFeedback(path, "error", "Не удалось проверить содержание версии перед публикацией.");
-  }
-  const publicationError = validateQuestionsForPublication(
-    (publicationSections ?? []) as unknown as PublicationSection[],
-    draftVersion,
-  );
-  if (publicationError) {
-    redirectWithFeedback(path, "error", publicationError);
-  }
-
-  const { data: publishedVersion, error } = await supabase
-    .from("test_versions")
-    .update({
-      published_at: new Date().toISOString(),
-      status: "published",
-      title: formatTestVersionTitle(draftVersion.version_number),
-    })
-    .eq("id", versionId.data)
-    .eq("test_template_id", templateId.data)
-    .eq("status", "draft")
-    .select("id")
-    .maybeSingle();
-
-  if (error || !publishedVersion) {
-    redirectWithFeedback(path, "error", "Опубликовать можно только черновую версию.");
-  }
-
-  revalidatePath(path);
-  revalidatePath("/dashboard/tests");
+  const { publishCurrentBuilderV2 } = await import("./builder-v2-service");
+  const result = await publishCurrentBuilderV2({ userId: context.user.id, companyId: context.activeCompany.id }, templateId.data, versionId.data);
+  if (!result.ok) redirectWithFeedback(path, "error", result.error);
+  revalidatePath(path); revalidatePath("/dashboard/tests");
   redirectWithFeedback(path, "message", "Версия опубликована и теперь доступна только для чтения.");
 }

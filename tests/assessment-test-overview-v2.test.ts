@@ -40,22 +40,7 @@ function minimalFixture() {
       deadlineAt: null, test: { title: "Logical title", description: null, instructions: null,
         presentationSettings: presentation.DEFAULT_TEST_PRESENTATION_SETTINGS } } };
 }
-function legacyFixture(scope: "candidate" | "employee"): AssessmentAvailability | EmployeeAssessmentAvailability {
-  const minimal = minimalFixture();
-  return { availability: "active", companyName: minimal.companyName, consentGivenAt: "2026-09-07",
-    invitationId: id(40), invitationStatus: "started", tests: [], totalDurationMinutes: 99,
-    package: { title: "private package", description: "unused description" },
-    sessions: [
-      { ...minimal.session, id: id(49), status: "completed", startedAt: null, completedAt: null, test: { ...minimal.session.test, versionId: id(30), orderIndex: 0, durationMinutes: 30 } },
-      { ...minimal.session, startedAt: null, completedAt: null, test: { ...minimal.session.test, versionId: id(31), orderIndex: 1, durationMinutes: 30 } },
-      { ...minimal.session, id: id(51), status: "not_started", startedAt: null, completedAt: null, test: { ...minimal.session.test, versionId: id(32), orderIndex: 2, durationMinutes: 30 } },
-    ], ...(scope === "candidate" ? { applicationId: id(20), job: { title: minimal.contextTitle, department: null, location: null },
-      candidate: { id: id(10), fullName: "Private name", email: "private@example.invalid", phone: null, city: null, profileCompletedAt: null } }
-      : { participantId: id(20), assessment: { title: minimal.contextTitle, description: "unused" },
-        employee: { id: id(10), fullName: "Private name", email: "private@example.invalid", phone: null, department: null, roleTitle: null, profileCompletedAt: null } }),
-  } as AssessmentAvailability | EmployeeAssessmentAvailability;
-}
-function harness(result: unknown = minimalFixture(), flag = "true", fail = false) {
+function harness(result: unknown = minimalFixture(), fail = false) {
   const calls: unknown[][] = [];
   const reader = load<typeof import("../lib/assessment/test-overview.ts")>("../lib/assessment/test-overview.ts", {
     "server-only": {}, zod: { z }, "@/lib/rich-text.server": richTextServer,
@@ -63,8 +48,31 @@ function harness(result: unknown = minimalFixture(), flag = "true", fail = false
     "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
       calls.push(args); return { data: typeof result === "function" ? result() : result, error: fail ? { message: token } : null };
     } }) },
-  }, { ASSESSMENT_OVERVIEW_V2: flag });
+  });
   return { ...reader, calls };
+}
+
+// Projection of the full V1 availability object, kept here only as an oracle for the SQL overview.
+function projectLegacyTestOverview(overview: AssessmentAvailability | EmployeeAssessmentAvailability, sessionId: string) {
+  if (overview.availability !== "active") return { availability: overview.availability };
+  if (!overview.consentGivenAt) return { availability: "needs_consent" };
+  const session = overview.sessions.find(entry => entry.id === sessionId);
+  if (!session) return { availability: "invalid" };
+  return {
+    availability: "active",
+    companyName: overview.companyName,
+    contextTitle: "job" in overview ? overview.job.title : overview.assessment.title,
+    sessionCount: overview.sessions.length,
+    completedSessionCount: overview.sessions.filter(entry => entry.status === "completed").length,
+    nextSessionId: overview.sessions.find(entry => entry.status === "in_progress")?.id ?? null,
+    session: {
+      id: session.id, status: session.status, deadlineAt: session.deadlineAt,
+      test: {
+        title: session.test.title, description: session.test.description, instructions: session.test.instructions,
+        presentationSettings: presentation.normalizePresentationSettings(session.test.presentationSettings),
+      },
+    },
+  };
 }
 
 // Feed the same SQL fixture to the REAL V1 readers in the shape returned by PostgREST.
@@ -120,7 +128,7 @@ test("test overview uses one RPC for either scope, strips extras and sanitizes c
       scoring_config_json: { points: 99 }, presentationSettings: { presentationMode: "one_question", allowBack: false, captureQuestionTime: true, scoringKey: "secret" } } } };
   for (const assessmentType of ["candidate", "employee"] as const) {
     const reader = harness(payload);
-    const result = await reader.getAssessmentTestOverview({ ...request, assessmentType }, async () => { throw Error("No full overview"); });
+    const result = await reader.getAssessmentTestOverview({ ...request, assessmentType });
     assert.equal(result.availability, "active");
     assert.deepEqual(reader.calls, [["read_assessment_test_overview_v2", { p_scope: assessmentType, p_token: token, p_session_id: id(50) }]]);
     const json = JSON.stringify(result);
@@ -133,123 +141,81 @@ test("overview RPC errors and malformed or mismatched responses fail closed with
   for (const [data, fail] of [[null, true], [null, false], [{}, false],
     [{ ...minimalFixture(), session: { ...minimalFixture().session, id: id(99) } }, false],
     [{ ...minimalFixture(), completedSessionCount: 4 }, false]] as const) {
-    const reader = harness(data, "true", fail);
-    await assert.rejects(reader.getAssessmentTestOverview(request, async () => { throw Error("Fallback forbidden"); }),
+    const reader = harness(data, fail);
+    await assert.rejects(reader.getAssessmentTestOverview(request),
       error => !String(error).includes(token));
     assert.equal(reader.calls.length, 1);
   }
   const reader = harness();
   for (const invalid of [{ ...request, token: "bad" }, { ...request, sessionId: "bad" }]) {
-    assert.deepEqual(await reader.getAssessmentTestOverview(invalid, async () => { throw Error("No fallback"); }), { availability: "invalid" });
+    assert.deepEqual(await reader.getAssessmentTestOverview(invalid), { availability: "invalid" });
   }
   assert.deepEqual(reader.calls, []);
   for (const availability of ["invalid", "expired", "cancelled", "completed", "needs_consent"] as const) {
-    assert.deepEqual(await harness({ availability, privateData: token }).getAssessmentTestOverview(request, async () => legacyFixture("candidate")), { availability });
+    assert.deepEqual(await harness({ availability, privateData: token }).getAssessmentTestOverview(request), { availability });
   }
 });
 
-test("flag-off overview projects both legacy shapes and retains consent and terminal redirects", async () => {
-  for (const scope of ["candidate", "employee"] as const) {
-    const reader = harness(null, "false");
-    const legacy = legacyFixture(scope);
-    assert.deepEqual(await reader.getAssessmentTestOverview({ ...request, assessmentType: scope }, async () => legacy), minimalFixture());
-    assert.deepEqual(reader.calls, []);
-    assert.deepEqual(reader.projectLegacyTestOverview({ ...legacy, consentGivenAt: null } as AssessmentAvailability, id(50)), { availability: "needs_consent" });
-    assert.deepEqual(reader.projectLegacyTestOverview(legacy, id(99)), { availability: "invalid" });
-    for (const availability of ["invalid", "expired", "cancelled", "completed"] as const) {
-      assert.deepEqual(reader.projectLegacyTestOverview({ ...legacy, availability } as AssessmentAvailability, id(50)), { availability });
-    }
-  }
-});
-
-test("real test pages gate soft navigation by flags/mode and reuse legacy overview only within one request", async () => {
+test("shared test page routes overview states, recovery and content without legacy reads", async () => {
   const jsxRuntime = createRequire(import.meta.url)("react/jsx-runtime");
-  const Session = () => null;
-  const SoftFlow = () => null;
+  const Flow = () => null;
   const Recovery = () => null;
+  const Unavailable = () => null;
   type Element = { type: unknown; props?: Record<string, unknown> };
-  const findSession = (node: unknown): Element | undefined => {
+  const find = (node: unknown): Element | undefined => {
     if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.map(findSession).find(Boolean);
+    if (Array.isArray(node)) return node.map(find).find(Boolean);
     const element = node as Element;
-    return element.type === Session || element.type === SoftFlow || element.type === Recovery ? element : findSession(element.props?.children);
+    return element.type === Flow || element.type === Recovery || element.type === Unavailable ? element : find(element.props?.children);
   };
   for (const scope of ["candidate", "employee"] as const) {
-    for (const overviewV2 of [false, true]) for (const sectionV2 of [false, true]) {
-    for (const softV2 of [false, true]) for (const presentationMode of ["section", "one_question"] as const) {
-    for (const sectionSaveV2 of [false, true]) for (const controlV2 of [false, true]) for (const prefetchV3 of [false, true]) for (const completionV2 of [false, true]) {
-      let fullOverviewReads = 0; let fullContentReads = 0; let sectionReads = 0;
+    for (const presentationMode of ["section", "one_question"] as const) {
+      let sectionReads = 0;
       const fixture = minimalFixture();
       fixture.session.test.presentationSettings = { ...presentation.DEFAULT_TEST_PRESENTATION_SETTINGS, presentationMode };
       let rpcResult: unknown = fixture;
-      const overview = harness(() => rpcResult, String(overviewV2));
-      const legacy = legacyFixture(scope);
-      if (legacy.availability === "active") for (const session of legacy.sessions) {
-        session.test.presentationSettings = fixture.session.test.presentationSettings;
+      const overview = harness(() => rpcResult);
+      const page = load<typeof import("../components/assessment/assessment-test-page.tsx")>("../components/assessment/assessment-test-page.tsx", {
+        "react/jsx-runtime": jsxRuntime, "next/navigation": { redirect: (path: string) => { throw Error(`redirect:${path}`); } },
+        "@/components/assessment/assessment-shell": { AssessmentShell: () => null, AssessmentUnavailable: Unavailable },
+        "@/components/assessment/completion-recovery": { AssessmentCompletionRecovery: Recovery },
+        "@/components/assessment/test-taking-guard": { TestTakingGuard: () => null },
+        "@/components/assessment/assessment-test-flow": { AssessmentTestFlow: Flow },
+        "@/lib/assessment/test-overview": overview,
+        "@/lib/assessment/section-data": { getAssessmentSectionSnapshot: async () => {
+          sectionReads++;
+          return { section: null, sections: [], answers: {}, sectionIndex: 0, questionOffset: 0, otherVisibleQuestionCount: 0, reviewMode: false };
+        } },
+      });
+      const props = { assessmentType: scope, token, sessionId: id(50), feedback: {} };
+      const flow = find(await page.AssessmentTestPage(props));
+      assert.equal(flow?.type, Flow);
+      assert.deepEqual(flow?.props?.presentationSettings, fixture.session.test.presentationSettings);
+      assert.ok(!JSON.stringify(flow?.props).includes("private@example.invalid"));
+      assert.equal(overview.calls.length, 1);
+      assert.equal(sectionReads, 1);
+      const prefix = scope === "candidate" ? "assessment" : "employee-assessment";
+      for (const [payload, suffix] of [
+        [{ availability: "needs_consent" }, ""], [{ availability: "completed" }, "/complete"],
+        [{ ...minimalFixture(), session: { ...minimalFixture().session, status: "completed" }, nextSessionId: id(51) }, `/test/${id(51)}`],
+        ...["not_started", "expired", "cancelled"].map(status => [{ ...minimalFixture(), session: { ...minimalFixture().session, status } }, "/profile"]),
+      ] as const) {
+        rpcResult = payload;
+        await assert.rejects(page.AssessmentTestPage(props), error => String(error) === `Error: redirect:/${prefix}/${token}${suffix}`);
       }
-      const legacyRead = async () => { fullOverviewReads++; return legacy; };
-      const legacyContentRead = (_token: string, _sessionId: string, current: unknown) => {
-        fullContentReads++; assert.equal(current, legacy); return {};
-      };
-      const page = load<{ default: (props: unknown) => Promise<Element> }>(
-        scope === "candidate" ? "../app/assessment/[token]/test/[sessionId]/page.tsx" : "../app/employee-assessment/[token]/test/[sessionId]/page.tsx", {
-          "react/jsx-runtime": jsxRuntime, "next/navigation": { redirect: (path: string) => { throw Error(`redirect:${path}`); } },
-          "@/components/assessment/assessment-shell": { AssessmentShell: () => null, AssessmentUnavailable: () => null },
-          "@/components/assessment/candidate-test-session": { AssessmentTestSession: Session },
-          "@/components/assessment/completion-recovery": { AssessmentCompletionRecovery: Recovery },
-          "@/components/assessment/test-taking-guard": { TestTakingGuard: () => null },
-          "@/components/feedback-message": { FeedbackMessage: () => null }, "@/components/ui/rich-text-content": { RichTextContent: () => null },
-          "@/lib/assessment/data": { getAssessmentByToken: legacyRead, getAssessmentQuestionPageData: legacyContentRead },
-          "@/lib/employee-assessments/public-data": { getEmployeeAssessmentByToken: legacyRead, getEmployeeAssessmentQuestionPageData: legacyContentRead },
-          "@/lib/assessment/test-overview": overview,
-          "@/components/assessment/assessment-test-flow": { AssessmentTestFlow: SoftFlow },
-          "@/lib/assessment/section-data": { getAssessmentSectionSnapshot: async (_input: unknown, fallback: () => unknown) => {
-            sectionReads++; if (!sectionV2) await fallback();
-            return { section: null, sections: [], answers: {}, sectionIndex: 0, questionOffset: 0, otherVisibleQuestionCount: 0, reviewMode: false };
-          } },
-        }, { ASSESSMENT_SOFT_NAVIGATION_V2: String(softV2), ASSESSMENT_SECTION_READ_V2: String(sectionV2),
-          ASSESSMENT_SECTION_SAVE_V2: String(sectionSaveV2), SESSION_CONTROL_V2: String(controlV2), ASSESSMENT_SECTION_PREFETCH_V3: String(prefetchV3),
-          ASSESSMENT_COMPLETION_V2: String(completionV2) });
-      const props = { params: Promise.resolve({ token, sessionId: id(50) }), searchParams: Promise.resolve({}) };
-      for (let count = 1; count <= 2; count++) {
-        const result = await page.default(props);
-        assert.equal(findSession(result)?.type, softV2 && sectionV2
-          && (presentationMode === "one_question" || (sectionSaveV2 && controlV2)) ? SoftFlow : Session);
-        if (findSession(result)?.type === SoftFlow) assert.equal(findSession(result)?.props?.sectionPrefetchEnabled, prefetchV3);
-        else assert.equal(findSession(result)?.props?.sectionPrefetchEnabled, undefined);
-        if (findSession(result)?.type === SoftFlow) assert.equal(findSession(result)?.props?.completionEnabled, completionV2 && controlV2);
-        else assert.equal(findSession(result)?.props?.completionEnabled, undefined);
-        assert.ok(!JSON.stringify(findSession(result)?.props).includes("private@example.invalid"));
-        assert.equal(fullOverviewReads, overviewV2 && sectionV2 ? 0 : count);
-        assert.equal(fullContentReads, sectionV2 ? 0 : count);
-        assert.equal(overview.calls.length, overviewV2 ? count : 0);
-        assert.equal(sectionReads, count);
+      rpcResult = { ...minimalFixture(), session: { ...minimalFixture().session, status: "completed" }, nextSessionId: null };
+      const recovery = find(await page.AssessmentTestPage(props));
+      assert.equal(recovery?.type, Recovery);
+      assert.deepEqual(recovery?.props, { assessmentType: scope, token, sessionId: id(50) });
+      for (const availability of ["invalid", "expired", "cancelled"]) {
+        rpcResult = { availability };
+        const unavailable = find(await page.AssessmentTestPage(props));
+        assert.equal(unavailable?.type, Unavailable);
+        assert.deepEqual(unavailable?.props, { state: availability });
       }
-      if (overviewV2 && sectionV2) {
-        const prefix = scope === "candidate" ? "assessment" : "employee-assessment";
-        for (const [payload, suffix] of [
-          [{ availability: "needs_consent" }, ""], [{ availability: "completed" }, "/complete"],
-          [{ ...minimalFixture(), session: { ...minimalFixture().session, status: "completed" }, nextSessionId: id(51) }, `/test/${id(51)}`],
-          [{ ...minimalFixture(), session: { ...minimalFixture().session, status: "completed" }, nextSessionId: null }, "/complete"],
-          ...["not_started", "expired", "cancelled"].map(status => [{ ...minimalFixture(), session: { ...minimalFixture().session, status } }, "/profile"]),
-        ] as const) {
-          rpcResult = payload;
-          if (completionV2 && controlV2 && softV2 && typeof payload === "object" && "session" in payload && payload.session.status === "completed" && !payload.nextSessionId) {
-            const recovery = findSession(await page.default(props)); assert.equal(recovery?.type, Recovery);
-            assert.deepEqual(recovery?.props, { assessmentType: scope, token, sessionId: id(50) }); continue;
-          }
-          await assert.rejects(page.default(props), error => String(error) === `Error: redirect:/${prefix}/${token}${suffix}`);
-        }
-        for (const availability of ["invalid", "expired", "cancelled"]) {
-          rpcResult = { availability };
-          assert.equal(findSession(await page.default(props)), undefined);
-        }
-        rpcResult = null;
-        await assert.rejects(page.default(props), /Unexpected assessment test overview response/);
-        assert.equal(fullOverviewReads, 0); assert.equal(fullContentReads, 0); assert.equal(sectionReads, 2);
-      }
-    }
-    }
+      rpcResult = null;
+      await assert.rejects(page.AssessmentTestPage(props), /Unexpected assessment test overview response/);
+      assert.equal(sectionReads, 1);
     }
   }
 });
@@ -299,16 +265,16 @@ test("overview SQL preserves progress/eligibility and only returns current test 
       });
       await scenario("minimal data, template title and counts match V1", async () => {
         const raw = await snapshot();
-        const presented = await harness(raw).getAssessmentTestOverview({ ...request, assessmentType: scope }, async () => { throw Error("No legacy"); });
+        const presented = await harness(raw).getAssessmentTestOverview({ ...request, assessmentType: scope });
         assert.deepEqual(presented, minimalFixture());
-        assert.deepEqual(presented, harness().projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
+        assert.deepEqual(presented, projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
         await db.exec(`update public.test_versions set settings_json = '{"presentationMode":"one_question","allowBack":false,"captureQuestionTime":true,"scoringKey":"secret"}', instructions = 'Current instruction', description = 'Current description' where id = '${id(31)}'`);
         const updated = JSON.stringify(await snapshot());
         assert.ok(updated.includes("Current instruction")); assert.ok(!updated.includes("scoringKey"));
         assert.ok(!updated.includes("private@example.invalid")); assert.ok(!updated.includes("private package description"));
         assert.ok(!updated.includes("Version 1"));
-        const withSettings = await harness(await snapshot()).getAssessmentTestOverview({ ...request, assessmentType: scope }, async () => { throw Error("No legacy"); });
-        assert.deepEqual(withSettings, harness().projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
+        const withSettings = await harness(await snapshot()).getAssessmentTestOverview({ ...request, assessmentType: scope });
+        assert.deepEqual(withSettings, projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
       });
       await scenario("other test descriptions and instructions do not grow the response", async () => {
         const before = JSON.stringify(await snapshot());
@@ -358,10 +324,10 @@ test("overview SQL preserves progress/eligibility and only returns current test 
           assert.ok(JSON.stringify(await snapshot()).includes('"sessionCount":3'));
           await db.exec(`update public.employee_assessments set assessment_package_id = '${id(4)}'`);
           const raw = await snapshot();
-          assert.deepEqual(await harness(raw).getAssessmentTestOverview({ ...request, assessmentType: scope }, async () => { throw Error("No legacy"); }), minimalFixture());
+          assert.deepEqual(await harness(raw).getAssessmentTestOverview({ ...request, assessmentType: scope }), minimalFixture());
         }
-        const changed = await harness(await snapshot()).getAssessmentTestOverview({ ...request, assessmentType: scope }, async () => { throw Error("No legacy"); });
-        assert.deepEqual(changed, harness().projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
+        const changed = await harness(await snapshot()).getAssessmentTestOverview({ ...request, assessmentType: scope });
+        assert.deepEqual(changed, projectLegacyTestOverview(await readLegacyFromDatabase(db, scope), id(50)));
       });
       await scenario("progress and next session use package order, not requested-session position", async () => {
         await db.exec(`update public.${sessions} set status = 'in_progress' where id = '${id(51)}'`);

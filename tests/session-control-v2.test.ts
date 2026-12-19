@@ -21,7 +21,7 @@ const identity = {
 };
 const eventId = "f3000000-0000-4000-8000-000000000004";
 
-function loadModule<T>(path: string, dependencies: Record<string, unknown>, flag?: string): T {
+function loadModule<T>(path: string, dependencies: Record<string, unknown>): T {
   const { outputText } = transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
   });
@@ -29,11 +29,11 @@ function loadModule<T>(path: string, dependencies: Record<string, unknown>, flag
   compileFunction(outputText, ["exports", "require", "process"])(exports, (specifier: string) => {
     assert.ok(Object.hasOwn(dependencies, specifier), `Unexpected import: ${specifier}`);
     return dependencies[specifier];
-  }, { env: { SESSION_CONTROL_V2: flag } });
+  }, { env: {} });
   return exports as T;
 }
 
-function harness({ flag = "true", response = { status: "active", deadlineAt: null } as unknown, rpcError = false, expired = false,
+function harness({ response = { status: "active", deadlineAt: null } as unknown, rpcError = false, expired = false,
   databaseError = null as { code: string; message: string; details?: string } | null } = {}) {
   const calls = { rpc: [] as unknown[][], from: [] as string[], events: [] as unknown[], candidateReads: 0, employeeReads: 0, candidateCompletions: 0, employeeCompletions: 0 };
   const admin = {
@@ -62,7 +62,7 @@ function harness({ flag = "true", response = { status: "active", deadlineAt: nul
   const v2 = loadModule<V2>("../lib/assessment/session-control-v2.ts", {
     "server-only": {}, zod: { z }, "@/lib/supabase/admin": { createAdminClient: () => admin },
     "@/lib/forced-choice": forcedChoice, "@/lib/answers/multiple-choice": multipleChoice,
-  }, flag);
+  });
   const controls = loadModule<Controls>("../lib/assessment/session-control.ts", {
     "node:crypto": crypto, zod: { z }, "@/lib/supabase/admin": { createAdminClient: () => admin },
     "@/lib/forced-choice": forcedChoice,
@@ -80,18 +80,17 @@ function harness({ flag = "true", response = { status: "active", deadlineAt: nul
       getEmployeeAssessmentByToken: async () => { calls.employeeReads += 1; return { availability: expired ? "active" : "completed" }; },
       getEmployeeAssessmentQuestionPageData: () => { throw new Error("Hot path must not load questions"); },
     },
-  }, flag);
+  });
   return { controls, v2, calls };
 }
 
 test("V2 hot paths use one RPC and no table/assessment reads in both scopes", async () => {
   for (const assessmentType of [undefined, "candidate", "employee"] as const) {
-    for (const operation of ["claim", "heartbeat", "event", "guard"] as const) {
+    for (const operation of ["claim", "heartbeat", "event"] as const) {
       const { controls, calls } = harness();
       const input = { ...identity, assessmentType };
       const response = operation === "claim" ? await controls.claimCandidateSession({ ...input, clientEventId: eventId })
         : operation === "event" ? await controls.recordCandidateSessionEvent({ ...input, clientEventId: eventId, eventType: "focus_lost" })
-        : operation === "guard" ? await controls.guardCandidateSessionSubmission(input)
         : await controls.heartbeatCandidateSession(input);
       assert.deepEqual(response, { status: "active", deadlineAt: null });
       assert.deepEqual(calls.from, []);
@@ -99,27 +98,12 @@ test("V2 hot paths use one RPC and no table/assessment reads in both scopes", as
       assert.equal(calls.rpc.length, 1);
       assert.deepEqual(calls.rpc[0], ["control_assessment_session_lease_v2", {
         p_scope: assessmentType ?? "candidate", p_token: input.token, p_session_id: input.sessionId,
-        p_client_id: input.clientId, p_device_id: input.deviceId, p_operation: operation === "guard" ? "heartbeat" : operation,
+        p_client_id: input.clientId, p_device_id: input.deviceId, p_operation: operation,
         p_payload: operation === "claim" ? { clientEventId: eventId }
           : operation === "event" ? { clientEventId: eventId, clientOccurredAt: null, eventType: "focus_lost", metadata: {}, questionId: null } : {},
       }]);
     }
   }
-});
-
-test("V2 flag defaults off and switching off never calls the RPC", async () => {
-  for (const flag of ["false", "", "TRUE", "1"]) {
-    const { controls, v2, calls } = harness({ flag });
-    assert.equal(v2.isSessionControlV2Enabled(), false);
-    assert.equal((await controls.heartbeatCandidateSession(identity)).status, "redirect");
-    assert.deepEqual(calls.rpc, []);
-    assert.deepEqual(calls.from, ["invitations"]);
-  }
-  const v2 = loadModule<V2>("../lib/assessment/session-control-v2.ts", {
-    "server-only": {}, zod: { z }, "@/lib/supabase/admin": {},
-    "@/lib/forced-choice": forcedChoice, "@/lib/answers/multiple-choice": multipleChoice,
-  });
-  assert.equal(v2.isSessionControlV2Enabled(), false);
 });
 
 test("V2 strips unexpected fields and keeps public active/blocked responses", async () => {
@@ -206,23 +190,15 @@ test("autosave and expiration checks use one RPC with the unchanged public contr
   }
 });
 
-test("autosave/expiration rollback flag and RPC failure never cause an implicit V1 retry", async () => {
-  for (const flag of ["true", "false"]) {
-    for (const operation of ["autosave", "expire"] as const) {
-      const { controls, calls } = harness({ flag, rpcError: true });
-      const request = () => operation === "autosave"
-        ? controls.autosaveCandidateAnswer({ ...identity, questionId: eventId, answer: {} })
-        : controls.expireCandidateSessionIfNeeded({ ...identity, clientEventId: eventId });
-      if (flag === "true") {
-        await assert.rejects(request(), /Unable to control/);
-        assert.equal(calls.rpc.length, 1);
-        assert.deepEqual(calls.from, []);
-      } else {
-        assert.equal((await request()).status, "redirect");
-        assert.deepEqual(calls.rpc, []);
-        assert.deepEqual(calls.from, ["invitations"]);
-      }
-    }
+test("autosave/expiration RPC failure never causes an implicit V1 retry", async () => {
+  for (const operation of ["autosave", "expire"] as const) {
+    const { controls, calls } = harness({ rpcError: true });
+    const request = () => operation === "autosave"
+      ? controls.autosaveCandidateAnswer({ ...identity, questionId: eventId, answer: {} })
+      : controls.expireCandidateSessionIfNeeded({ ...identity, clientEventId: eventId });
+    await assert.rejects(request(), /Unable to control/);
+    assert.equal(calls.rpc.length, 1);
+    assert.deepEqual(calls.from, []);
   }
 });
 

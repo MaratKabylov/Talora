@@ -13,7 +13,6 @@ import { validateRemediationLinks } from "./remediation";
 import { validateQuestionsForPublication, type PublicationSection, type PublicationScoringVersion } from "./publication-validation";
 import { formatTestVersionTitle } from "./version-title";
 
-export const builderSaveV2Enabled = () => process.env.BUILDER_SAVE_V2 === "true";
 export type BuilderActor = { userId: string; companyId: string | null };
 type Snapshot = { revision: string; version: VersionRecord & PublicationScoringVersion; sections: SectionRecord[] & PublicationSection[];
   receipt: { last_request_id: string; last_actor_id: string; last_revision: string; last_expected_revision: string;
@@ -56,7 +55,6 @@ function sanitizeDocument(document: BuilderDocumentInput): BuilderDocumentInput 
   })) };
 }
 export async function saveBuilderV2(actor: BuilderActor, input: unknown): Promise<BuilderV2Result> {
-  if (!builderSaveV2Enabled()) return unavailable();
   const parsed = builderSaveRequestSchema.safeParse(input);
   if (!parsed.success) return failure("invalid", parsed.error.issues[0]?.message ?? "Проверьте изменения.");
   const request = parsed.data;
@@ -96,7 +94,6 @@ export async function saveBuilderV2(actor: BuilderActor, input: unknown): Promis
   } catch (error) { return databaseFailure(error); }
 }
 export async function publishBuilderV2(actor: BuilderActor, input: unknown): Promise<BuilderV2Result> {
-  if (!builderSaveV2Enabled()) return unavailable();
   const parsed = builderPublishRequestSchema.safeParse(input);
   if (!parsed.success) return failure("invalid", "Некорректный запрос публикации.");
   const request = parsed.data;
@@ -126,7 +123,6 @@ export async function publishBuilderV2(actor: BuilderActor, input: unknown): Pro
 
 // Explicit publication from a version card has no local editor buffer to flush.
 export async function publishCurrentBuilderV2(actor: BuilderActor, templateId: string, versionId: string): Promise<BuilderV2Result> {
-  if (!builderSaveV2Enabled()) return unavailable();
   try {
     const snapshot = await readBuilderSnapshot(actor, templateId, versionId);
     return publishBuilderV2(actor, { templateId, versionId, expectedRevision: snapshot.revision, requestId: randomUUID() });

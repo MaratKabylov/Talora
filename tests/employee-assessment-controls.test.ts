@@ -9,11 +9,16 @@ function source(path: string) {
 test("employee and candidate routes use the same controlled test session UI", () => {
   const candidatePage = source("app/assessment/[token]/test/[sessionId]/page.tsx");
   const employeePage = source("app/employee-assessment/[token]/test/[sessionId]/page.tsx");
+  const sharedPage = source("components/assessment/assessment-test-page.tsx");
+  const flow = source("components/assessment/assessment-test-flow.tsx");
   const sessionUi = source("components/assessment/candidate-test-session.tsx");
 
-  assert.match(candidatePage, /AssessmentTestSession/);
-  assert.match(employeePage, /AssessmentTestSession/);
+  assert.match(candidatePage, /AssessmentTestPage/);
+  assert.match(candidatePage, /assessmentType="candidate"/);
+  assert.match(employeePage, /AssessmentTestPage/);
   assert.match(employeePage, /assessmentType="employee"/);
+  assert.match(sharedPage, /AssessmentTestFlow/);
+  assert.match(flow, /<AssessmentTestSession assessmentType=\{assessmentType\}/);
   assert.match(sessionUi, /operation: "claim"/);
   assert.match(sessionUi, /operation: "heartbeat"/);
   assert.match(sessionUi, /operation: "autosave"/);
@@ -63,16 +68,19 @@ test("employee sessions persist the same deadline and single-client lease contro
 });
 
 test("employee answers are autosaved, timed, and rejected after the server deadline", () => {
-  const data = source("lib/employee-assessments/public-data.ts");
-  const control = source("lib/assessment/session-control.ts");
   const migration = source(
     "supabase/migrations/20260827170000_employee_assessment_integrity_controls.sql",
   );
 
-  assert.match(data, /settings_json/);
-  assert.match(data, /time_spent_seconds/);
-  assert.match(control, /employee_assessment_answers/);
-  assert.match(control, /captureQuestionTime/);
+  for (const path of [
+    "supabase/migrations/20260906130000_assessment_answer_v2.sql",
+    "supabase/migrations/20260907150000_assessment_section_save_v2.sql",
+  ]) {
+    const write = source(path);
+    assert.match(write, /employee_assessment_answers/);
+    assert.match(write, /captureQuestionTime/);
+    assert.match(write, /time_spent_seconds/);
+  }
   assert.match(migration, /session\.deadline_at > now\(\)/);
 });
 

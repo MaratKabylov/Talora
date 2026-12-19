@@ -12,8 +12,6 @@ await new Promise((done, reject) => webpack({
   entry: resolve(root, "tests/browser/builder-import.entry.tsx"),
   output: { path: output, filename: "fixture.js" },
   resolve: { extensions: [".tsx", ".ts", ".js"], alias: {
-    "@/lib/tests/actions$": resolve(root, "tests/browser/builder-import-actions.ts"),
-    "@/lib/tests/builder-actions$": resolve(root, "tests/browser/builder-import-actions.ts"),
     "@": root,
   } },
   module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: resolve(root, "tests/browser/typescript-loader.cjs") }] },

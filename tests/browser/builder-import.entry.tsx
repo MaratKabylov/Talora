@@ -3,8 +3,12 @@ import { BuilderImportPicker } from "../../components/tests/builder/builder-impo
 import { TestBuilderEditor } from "../../components/tests/builder/test-builder-editor";
 import type { BuilderImportSource, BuilderQuestion, BuilderSection } from "../../lib/tests/builder-data";
 import type { BuilderImportAction, BuilderImportResult } from "../../lib/tests/builder-import-contract";
-import type { BuilderDocumentInput } from "../../lib/tests/builder-actions";
+import { editableSections } from "../../components/tests/builder/builder-document";
+import type { BuilderDocumentInput } from "../../lib/tests/builder-document-schema";
+import { applyBuilderDelta } from "../../lib/tests/builder-delta";
+import { serializeBuilderDocument } from "../../lib/tests/builder-serialize";
 import { DEFAULT_TEST_PRESENTATION_SETTINGS } from "../../lib/tests/presentation-settings";
+import { formatTestVersionTitle } from "../../lib/tests/version-title";
 
 const id = (n: number) => `fd000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const host = document.getElementById("root")!;
@@ -100,15 +104,24 @@ async function pickerScenario(kind: "retry" | "stale" | "unmount" | "empty" | "m
 
 async function editorScenario(scope: "company" | "system") {
   const root = createRoot(host); const pending = deferred(); const saves: BuilderDocumentInput[] = []; let loads = 0;
+  const initialSections: BuilderSection[] = [{ id: id(60), title: "Existing section", description: null, orderIndex: 1,
+    contentBlocks: [], questions: [], timeLimitMinutes: null }];
+  // The stored document is rebuilt from the V2 deltas the editor sends.
+  let stored = serializeBuilderDocument(editableSections(initialSections), { description: "", durationMinutes: "10", instructions: "",
+    presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS, scoringType: "points" }, id(1), id(2), formatTestVersionTitle(2));
+  let revision = 7;
   root.render(<TestBuilderEditor imports={sources} loadImportAction={async input => {
     loads++; check(input.sourceVersionId === sources[0].versionId, "Selected version requested"); return pending.promise;
-  }} initialSections={[{ id: id(60), title: "Existing section", description: null, orderIndex: 1,
-    contentBlocks: [], questions: [], timeLimitMinutes: null }]} templateId={id(1)} previewPath={`/${scope}/preview`}
+  }} initialSections={initialSections} templateId={id(1)} previewPath={`/${scope}/preview`}
     version={{ id: id(2), versionNumber: 2, status: "draft", title: "v2", description: null, instructions: null,
       durationMinutes: 10, scoringType: "points", createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
       presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS }}
-    saveAction={async input => { saves.push(structuredClone(input) as BuilderDocumentInput); return { ok: true, savedAt: new Date().toISOString() }; }}
-    publishAction={async () => { throw Error("Unexpected publish"); }} />);
+    saveV2={{ revision: String(revision), returnPath: `/${scope}/published`, publishAction: async () => { throw Error("Unexpected publish"); },
+      saveAction: async input => {
+        check(input.expectedRevision === String(revision), "Save uses the acknowledged revision");
+        stored = applyBuilderDelta(stored, input.delta); saves.push(structuredClone(stored)); revision++;
+        return { ok: true, revision: String(revision), savedAt: new Date().toISOString() };
+      } }} />);
   await waitFor(() => host.querySelector("section input"), "editor mounted");
   check(loads === 0 && saves.length === 0, "Editor opening neither loads source nor saves");
   button("Загрузить источник").click(); await waitFor(() => loads === 1, "source requested");

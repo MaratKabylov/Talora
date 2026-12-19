@@ -6,7 +6,6 @@ import { compileFunction } from "node:vm";
 import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { z } from "zod";
 import * as performanceCore from "../lib/observability/performance-core.ts";
-import * as presentation from "../lib/tests/presentation-settings.ts";
 import { fetchAssessmentSection, firstQuestionIndex, sectionUrl } from "../lib/assessment/section-navigation.ts";
 import type { AssessmentSectionSnapshot, PublicFlowQuestion } from "../lib/assessment/section-contract.ts";
 import * as sectionSaveContract from "../lib/assessment/section-save-contract.ts";
@@ -21,7 +20,7 @@ type NextResponse = import("next/server").NextResponse;
 const id = (n: number) => `f7000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const token = "a".repeat(64);
 const body = { assessmentType: "candidate", token, sessionId: id(1), sectionIndex: 1, review: false };
-function routeHarness(result: unknown, env: Record<string, string> = { ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "true" }, fail = false) {
+function routeHarness(result: unknown, fail = false) {
   const calls: unknown[] = [];
   const source = readFileSync(new URL("../app/api/assessment/section/route.ts", import.meta.url), "utf8");
   const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } });
@@ -29,7 +28,6 @@ function routeHarness(result: unknown, env: Record<string, string> = { ASSESSMEN
     "next/server": { NextRequest, NextResponse }, zod: { z },
     "@/lib/observability/performance-core": performanceCore,
     "@/lib/assessment/same-origin": sameOrigin,
-    "@/lib/tests/presentation-settings": presentation,
     "@/lib/assessment/section-prefetch-data": { readAssessmentSectionTransition: async (input: unknown, cached: unknown) => {
       calls.push({ input, cached }); if (fail) throw Error(`private SQL ${token}`); return result;
     } },
@@ -40,7 +38,7 @@ function routeHarness(result: unknown, env: Record<string, string> = { ASSESSMEN
   const exports = {} as { POST: (request: NextRequest) => Promise<NextResponse> };
   compileFunction(outputText, ["exports", "require", "process"])(exports, (name: string) => {
     assert.ok(Object.hasOwn(dependencies, name), `Unexpected dependency ${name}`); return dependencies[name];
-  }, { env });
+  }, { env: {} });
   return { ...exports, calls };
 }
 function request(input: unknown = body, origin = "https://talvia.test", url = "https://talvia.test/api/assessment/section", host = new URL(url).host) {
@@ -64,14 +62,13 @@ test("section navigation endpoint calls only the section reader for either scope
     assert.deepEqual(await response.json(), snapshot);
     assert.match(response.headers.get("cache-control")!, /no-store/);
     assert.match(response.headers.get("server-timing")!, /assessment_load_section/);
-    assert.deepEqual(route.calls, [{ assessmentType, token, sessionId: id(1), requestedIndex: "1", review: "1",
-      presentationSettings: presentation.DEFAULT_TEST_PRESENTATION_SETTINGS }]);
+    assert.deepEqual(route.calls, [{ assessmentType, token, sessionId: id(1), requestedIndex: "1", review: "1" }]);
   }
   const aliasRoute = routeHarness(snapshot);
   assert.equal((await aliasRoute.POST(request(body, "http://127.0.0.1:4333", "http://localhost:4333/api/assessment/section", "127.0.0.1:4333"))).status, 200);
 });
 
-test("section navigation rejects bad origins, identifiers, indexes and disabled flags before data access", async () => {
+test("section navigation rejects bad origins, identifiers and indexes before data access", async () => {
   const route = routeHarness(null);
   assert.equal((await route.POST(request(body, "https://foreign.test"))).status, 403);
   for (const invalid of [null, {}, { ...body, token: "bad" }, { ...body, sessionId: "bad" },
@@ -81,16 +78,11 @@ test("section navigation rejects bad origins, identifiers, indexes and disabled 
     assert.equal(response.status, 400); assert.match(response.headers.get("cache-control")!, /no-store/);
   }
   assert.deepEqual(route.calls, []);
-  for (const env of [{ ASSESSMENT_SOFT_NAVIGATION_V2: "false", ASSESSMENT_SECTION_READ_V2: "true" },
-    { ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "false" }]) {
-    const disabled = routeHarness(null, env);
-    assert.equal((await disabled.POST(request())).status, 409); assert.deepEqual(disabled.calls, []);
-  }
 });
 
 test("unavailable sessions and RPC errors disclose no token/SQL and do not retry legacy readers", async () => {
   for (const fail of [false, true]) {
-    const route = routeHarness(null, undefined, fail);
+    const route = routeHarness(null, fail);
     const response = await route.POST(request());
     assert.equal(response.status, fail ? 500 : 410);
     const json = JSON.stringify(await response.json());
@@ -99,24 +91,21 @@ test("unavailable sessions and RPC errors disclose no token/SQL and do not retry
   }
 });
 
-test("cached section transitions use fresh state only with prefetch flag; live rollback still uses V2", async () => {
+test("cached section transitions read only fresh state and validate the cached identity", async () => {
   const cached = { sectionId: id(2), versionId: id(3) };
-  for (const assessmentType of ["candidate", "employee"]) for (const flag of ["true", "false"]) {
+  for (const assessmentType of ["candidate", "employee"]) {
     const input = { ...body, assessmentType, cached };
-    const route = routeHarness({ kind: "state" }, { ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "true", ASSESSMENT_SECTION_PREFETCH_V3: flag });
+    const route = routeHarness({ kind: "state" });
     assert.equal((await route.POST(request(input))).status, 200);
-    assert.equal(route.calls.length, 1);
-    if (flag === "true") assert.deepEqual(route.calls, [{ input, cached }]);
-    else assert.ok(!("cached" in (route.calls[0] as object)));
+    assert.deepEqual(route.calls, [{ input, cached }]);
   }
   const route = routeHarness(null);
   assert.equal((await route.POST(request({ ...body, cached: { ...cached, sectionId: "bad" } }))).status, 400);
   assert.deepEqual(route.calls, []);
 });
 
-test("prefetch endpoint validates origin/flags/input and returns only no-store data without fallback", async () => {
-  const enabled = { ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "true", ASSESSMENT_SECTION_PREFETCH_V3: "true" };
-  function harness(env: Record<string, string> = enabled, data: unknown = null, fail = false) {
+test("prefetch endpoint validates origin/input and returns only no-store data without fallback", async () => {
+  function harness(data: unknown = null, fail = false) {
     const calls: unknown[] = [];
     const dependencies: Record<string, unknown> = { "next/server": { NextRequest, NextResponse }, zod: { z },
       "@/lib/observability/performance-core": performanceCore,
@@ -130,7 +119,7 @@ test("prefetch endpoint validates origin/flags/input and returns only no-store d
     const exports = {} as { POST: (req: NextRequest) => Promise<NextResponse> };
     compileFunction(outputText, ["exports", "require", "process"])(exports, (name: string) => {
       assert.ok(Object.hasOwn(dependencies, name), name); return dependencies[name];
-    }, { env });
+    }, { env: {} });
     return { ...exports, calls };
   }
   for (const assessmentType of ["candidate", "employee"]) {
@@ -142,10 +131,6 @@ test("prefetch endpoint validates origin/flags/input and returns only no-store d
   }
   const aliasRoute = harness();
   assert.equal((await aliasRoute.POST(request(body, "http://127.0.0.1:4333", "http://localhost:4333/api/assessment/section-prefetch", "127.0.0.1:4333"))).status, 200);
-  for (const flag of Object.keys(enabled)) {
-    const route = harness({ ...enabled, [flag]: "false" });
-    assert.equal((await route.POST(request())).status, 409); assert.deepEqual(route.calls, []);
-  }
   const route = harness();
   assert.equal((await route.POST(request(body, "https://foreign.test"))).status, 403);
   for (const invalid of [null, {}, { ...body, token: "bad" }, { ...body, assessmentType: "other" },
@@ -153,7 +138,7 @@ test("prefetch endpoint validates origin/flags/input and returns only no-store d
     assert.equal((await route.POST(request(invalid))).status, 400);
   }
   assert.deepEqual(route.calls, []);
-  const failed = harness(undefined, null, true); const response = await failed.POST(request());
+  const failed = harness(null, true); const response = await failed.POST(request());
   assert.equal(response.status, 500); assert.ok(!(await response.text()).includes(token)); assert.equal(failed.calls.length, 1);
 });
 
@@ -194,14 +179,12 @@ test("section transitions choose an incomplete visible question or the last ques
   assert.equal(sectionUrl("/assessment/token/test/session", 2, true), "/assessment/token/test/session?section=2&review=1");
 });
 
-test("section-save route gates every required flag and validates before one scoped RPC", async () => {
-  const enabled = { ASSESSMENT_SOFT_NAVIGATION_V2: "true", ASSESSMENT_SECTION_READ_V2: "true",
-    ASSESSMENT_SECTION_SAVE_V2: "true", SESSION_CONTROL_V2: "true" };
+test("section-save route validates before one scoped RPC", async () => {
   const input = { assessmentType: "candidate", token, sessionId: id(1), sectionId: id(2), clientId: id(3), deviceId: id(4),
     direction: "next", answers: [{ questionId: id(5), answer: { answerText: "synthetic" }, timeSpentSeconds: 3 }] };
   const active = { status: "active", deadlineAt: "2026-09-07T12:00:00+00:00", savedAt: "2026-09-07T11:59:00+00:00",
     sectionIndex: 0, nextSectionIndex: 1, needsRemediation: false };
-  function harness(env: Record<string, string> = enabled, result: unknown = active, error: unknown = null) {
+  function harness(env: Record<string, string> = {}, result: unknown = active, error: unknown = null) {
     const calls: unknown[][] = [];
     const dependencies: Record<string, unknown> = {
       "next/server": { NextRequest, NextResponse }, "@/lib/assessment/section-save-contract": sectionSaveContract,
@@ -229,10 +212,6 @@ test("section-save route gates every required flag and validates before one scop
     assert.deepEqual(route.calls, [["save_assessment_section_v2", { p_scope: assessmentType, p_token: token,
       p_session_id: id(1), p_section_id: id(2), p_client_id: id(3), p_device_id: id(4), p_direction: "next", p_answers: input.answers }]]);
   }
-  for (const flag of Object.keys(enabled)) {
-    const route = harness({ ...enabled, [flag]: "false" });
-    assert.equal((await route.POST(request(input))).status, 409); assert.deepEqual(route.calls, []);
-  }
   const route = harness();
   assert.equal((await route.POST(request(input, "https://foreign.test"))).status, 403);
   const aliasRoute = harness();
@@ -259,7 +238,7 @@ test("section-save route gates every required flag and validates before one scop
   const originalInfo = console.info;
   console.info = (...values: unknown[]) => { diagnostics.push(values.join(" ")); };
   try {
-    const failed = harness({ ...enabled, PERFORMANCE_TELEMETRY_ENABLED: "true" }, null, { code: "XX000", message: token });
+    const failed = harness({ PERFORMANCE_TELEMETRY_ENABLED: "true" }, null, { code: "XX000", message: token });
     assert.equal((await failed.POST(request(input))).status, 500);
   } finally {
     console.info = originalInfo;

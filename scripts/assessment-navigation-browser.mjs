@@ -13,8 +13,6 @@ await new Promise((done, reject) => webpack({
   output: { path: output, filename: "fixture.js" },
   resolve: { extensions: [".tsx", ".ts", ".js"], alias: {
     "next/navigation$": resolve(root, "tests/browser/assessment-navigation-router.ts"),
-    "@/lib/assessment/actions$": resolve(root, "tests/browser/assessment-navigation-actions.ts"),
-    "@/lib/employee-assessments/public-actions$": resolve(root, "tests/browser/assessment-navigation-actions.ts"),
     "@": root,
   } },
   module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: resolve(root, "tests/browser/typescript-loader.cjs") }] },

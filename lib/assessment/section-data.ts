@@ -7,8 +7,6 @@ import { sanitizeRichTextValue } from "@/lib/rich-text.server";
 import { getTestContentBlocks } from "@/lib/tests/content-blocks";
 import { getDisplayOptions } from "@/lib/answers/option-shuffle";
 import { createDeterministicShuffledIds, isStructuredQuestion, validateOrderingAnswer } from "@/lib/structured-questions";
-import type { AssessmentQuestionPageData, FlowQuestion } from "./data";
-import type { TestPresentationSettings } from "@/lib/tests/presentation-settings";
 import {
   publicAnswerJson, requestedSectionIndex,
   type AssessmentSectionSnapshot, type PublicFlowQuestion, type SectionSavedAnswer, type SectionSummary,
@@ -98,50 +96,10 @@ export function presentAssessmentSection(raw: unknown, sessionId: string): Asses
     ...offsets(data.sections, data.sectionIndex) };
 }
 
-type LegacyData = Pick<AssessmentQuestionPageData, "sections" | "answers">;
 type SectionRequest = { assessmentType: "candidate" | "employee"; token: string; sessionId: string;
-  requestedIndex?: string; review?: string; presentationSettings: TestPresentationSettings };
+  requestedIndex?: string; review?: string };
 
-function publicQuestion(question: FlowQuestion): PublicFlowQuestion {
-  return {
-    id: question.id, text: question.text, description: question.description,
-    questionType: question.questionType, orderIndex: question.orderIndex, sectionTitle: question.sectionTitle,
-    incorrectFeedback: question.incorrectFeedback, isRequired: question.isRequired, isStructured: question.isStructured,
-    minSelections: question.minSelections, maxSelections: question.maxSelections, scaleMin: question.scaleMin, scaleMax: question.scaleMax,
-    forcedChoiceMode: question.forcedChoiceMode, remediationParentId: question.remediationParentId, remediationQuestionId: question.remediationQuestionId,
-    options: question.options.map(option => ({ id: option.id, text: option.text })),
-    matchingTargets: question.matchingTargets.map(target => ({ id: target.id, text: target.text })),
-  };
-}
-
-export function selectLegacyAssessmentSection(data: LegacyData, request: SectionRequest): AssessmentSectionSnapshot {
-  const sections: SectionSummary[] = data.sections.map((section, index) => {
-    const visible = section.questions.filter(question => !question.remediationParentId || data.answers[question.remediationParentId]?.isCorrect === false);
-    return { id: section.id, title: section.title, orderIndex: index, questionCount: section.questions.length,
-      visibleQuestionCount: visible.length, incompleteQuestionCount: visible.filter(question => !data.answers[question.id]).length };
-  });
-  const reviewMode = request.presentationSettings.presentationMode === "one_question" && request.presentationSettings.allowBack && request.review === "1";
-  const firstIncomplete = sections.findIndex(section => section.incompleteQuestionCount > 0);
-  const sectionIndex = request.presentationSettings.presentationMode === "one_question" && !reviewMode && firstIncomplete >= 0
-    ? firstIncomplete : Math.min(requestedSectionIndex(request.requestedIndex), Math.max(sections.length - 1, 0));
-  const selected = data.sections[sectionIndex] ?? null;
-  const answers: Record<string, SectionSavedAnswer> = {};
-  for (const question of selected?.questions ?? []) {
-    const answer = data.answers[question.id];
-    if (answer) answers[question.id] = { answerJson: publicAnswerJson(question, answer.answerJson),
-      answerText: answer.answerText, selectedOptionId: answer.selectedOptionId, timeSpentSeconds: answer.timeSpentSeconds,
-      remediationRequired: Boolean(question.remediationQuestionId && answer.isCorrect === false) };
-  }
-  return { answers, sections, sectionIndex, reviewMode,
-    section: selected ? { id: selected.id, title: selected.title, description: selected.description,
-      contentBlocks: selected.contentBlocks, questions: selected.questions.map(publicQuestion) } : null, ...offsets(sections, sectionIndex) };
-}
-
-export async function getAssessmentSectionSnapshot(request: SectionRequest, legacyRead: () => Promise<LegacyData | null>) {
-  if (process.env.ASSESSMENT_SECTION_READ_V2 !== "true") {
-    const legacy = await legacyRead();
-    return legacy ? selectLegacyAssessmentSection(legacy, request) : null;
-  }
+export async function getAssessmentSectionSnapshot(request: SectionRequest) {
   if (!z.string().uuid().safeParse(request.sessionId).success || !/^[a-f0-9]{64}$/i.test(request.token)) return null;
   return measureServerOperation("assessment.load_section", async () => {
     const { data, error } = await createAdminClient().rpc("read_assessment_section_v2", {

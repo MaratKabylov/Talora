@@ -1,7 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { AssessmentTestFlow } from "../../components/assessment/assessment-test-flow";
 import type { AssessmentSectionSnapshot, PublicFlowQuestion, SectionSavedAnswer } from "../../lib/assessment/section-contract";
-import { setSectionActionHandler } from "./assessment-navigation-actions";
 import { routerTransitions } from "./assessment-navigation-router";
 import { AssessmentCompletionRecovery } from "../../components/assessment/completion-recovery";
 import type { SectionSaveRequest } from "../../lib/assessment/section-save-contract";
@@ -14,6 +13,9 @@ async function waitFor(checkValue: () => unknown, label: string) {
   for (let i = 0; i < 100; i++) { if (checkValue()) return; await sleep(30); }
   throw Error(`Timed out: ${label}`);
 }
+// Prefetch is skipped on slow or data-saver connections. Pin a fast network so the
+// scenarios do not depend on the browser's own network estimate.
+Object.defineProperty(navigator, "connection", { configurable: true, value: { effectiveType: "4g", saveData: false } });
 const host = document.getElementById("root")!;
 const result = document.getElementById("result")!;
 const logs: string[] = [];
@@ -27,7 +29,7 @@ function submit() {
   const button = host.querySelector<HTMLButtonElement>('button[type="submit"]');
   check(button && !button.disabled, "Submit is available"); button!.click();
 }
-type RequestBody = { operation?: string; assessmentType: string; clientId?: string; deviceId?: string;
+type RequestBody = { operation?: string; assessmentType: string; clientId?: string; deviceId?: string; sectionId?: string;
   sessionId: string; questionId?: string; answer?: { answerText?: string }; sectionIndex?: number; review?: boolean; finalize?: boolean;
   cached?: { sectionId: string; versionId: string } };
 
@@ -37,7 +39,7 @@ function transitionResponse(snapshot: AssessmentSectionSnapshot, cached: Request
     sections: snapshot.sections, answers: snapshot.answers, feedbacks: {}, reviewMode: snapshot.reviewMode });
 }
 
-async function scenario(assessmentType: "candidate" | "employee", allowBack: boolean, number: number, prefetch = false) {
+async function scenario(assessmentType: "candidate" | "employee", allowBack: boolean, number: number) {
   const path = `/${assessmentType === "candidate" ? "assessment" : "employee-assessment"}/${token}/test/${id(number)}`;
   window.history.replaceState(null, "", `${path}?section=0`);
   const saved: Record<string, SectionSavedAnswer> = {};
@@ -76,7 +78,6 @@ async function scenario(assessmentType: "candidate" | "employee", allowBack: boo
     calls.push({ url, body });
     check(body.assessmentType === assessmentType && body.sessionId === id(number), "Scope/session never change");
     if (url === "/api/assessment/section-prefetch") {
-      check(prefetch, "Prefetch disabled means no speculative requests");
       const index = body.sectionIndex! + 1;
       return Response.json({ versionId: id(900), sectionIndex: index, section: { id: id(30 + index),
         title: `Section ${index + 1}`, description: null, contentBlocks: [], questions: [questions[index]] } });
@@ -104,14 +105,12 @@ async function scenario(assessmentType: "candidate" | "employee", allowBack: boo
   try {
     root.render(<AssessmentTestFlow snapshot={snapshot(0)} assessmentType={assessmentType} token={token} sessionId={id(number)}
       initialDeadlineAt={deadlineAt} contextTitle="Synthetic assessment" testTitle="Navigation test" description={null}
-      instructions={null} completedSessionCount={0} sessionCount={1} sectionPrefetchEnabled={prefetch}
+      instructions={null} completedSessionCount={0} sessionCount={1}
       presentationSettings={{ presentationMode: "one_question", allowBack, captureQuestionTime: true }} />);
     await waitFor(() => host.querySelector("textarea"), "initial claim and question");
-    if (prefetch) {
-      await waitFor(() => calls.some(call => call.url === "/api/assessment/section-prefetch"), "static lookahead");
-      await sleep(30);
-      check(!host.textContent?.includes("Question 2"), "Prefetch never displays next content before save/state ACK");
-    }
+    await waitFor(() => calls.some(call => call.url === "/api/assessment/section-prefetch"), "static lookahead");
+    await sleep(30);
+    check(!host.textContent?.includes("Question 2"), "Prefetch never displays next content before save/state ACK");
     check(calls.filter(call => call.body.operation === "claim").length === 1, "Exactly one initial claim");
     const controlPanel = host.querySelector('p[aria-live="polite"]');
     const initialTimer = controlPanel?.textContent;
@@ -136,7 +135,7 @@ async function scenario(assessmentType: "candidate" | "employee", allowBack: boo
     check(window.location.search === "?section=1", "Successful transition updates URL");
     check(host.textContent?.includes("секция 2 из 3"), "Header progress updates");
     check(host.querySelector("textarea")?.value === "", "Other section does not reuse old draft");
-    if (prefetch) check(calls.some(call => call.url === "/api/assessment/section" && call.body.cached?.sectionId === id(31)), "Forward transition revalidates cached identity");
+    check(calls.some(call => call.url === "/api/assessment/section" && call.body.cached?.sectionId === id(31)), "Forward transition revalidates cached identity");
     await sleep(1100);
     check(controlPanel === host.querySelector('p[aria-live="polite"]'), "Timer DOM stays mounted");
     check(initialTimer !== controlPanel?.textContent, "Countdown continues instead of restarting");
@@ -168,12 +167,12 @@ async function scenario(assessmentType: "candidate" | "employee", allowBack: boo
     root.unmount();
     await sleep(50);
     check(aborted === 1, "Unmount aborts in-flight section read");
-    logs.push(`PASS ${assessmentType}, allowBack=${allowBack}, prefetch=${prefetch}: save/load errors, double click, history, timer/identity, abort`);
+    logs.push(`PASS ${assessmentType}, allowBack=${allowBack}: save/load errors, double click, history, timer/identity, abort, prefetch`);
     result.textContent = logs.join("\n");
   } finally { root.unmount(); window.setInterval = originalSetInterval; }
 }
 
-async function sectionScenario(assessmentType: "candidate" | "employee", allowBack: boolean, number: number, prefetch = false) {
+async function sectionScenario(assessmentType: "candidate" | "employee", allowBack: boolean, number: number) {
   const path = `/${assessmentType === "candidate" ? "assessment" : "employee-assessment"}/${token}/test/${id(number)}`;
   window.history.replaceState(null, "", `${path}?section=0`);
   const deadlineAt = new Date(Date.now() + 120_000).toISOString();
@@ -182,7 +181,8 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
   let inFlightAutosaves = 0;
   let failBatch = true;
   let failSection = false;
-  let legacySubmissions = 0;
+  let completions = 0;
+  let lastBatch: SectionSaveRequest | null = null;
   let heartbeatSchedules = 0;
   const originalSetInterval = window.setInterval;
   window.setInterval = ((...args: Parameters<typeof window.setInterval>) => {
@@ -216,7 +216,6 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
     calls.push({ url, body });
     check(body.assessmentType === assessmentType && body.sessionId === id(number), "Batch scope/session stay fixed");
     if (url === "/api/assessment/section-prefetch") {
-      check(prefetch, "Section prefetch gated");
       const index = body.sectionIndex + 1;
       return Response.json({ versionId: id(900), sectionIndex: index, section: snapshot(index).section });
     }
@@ -224,11 +223,20 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
       await sleep(60);
       return failSection ? new Response("unavailable", { status: 503 }) : transitionResponse(snapshot(body.sectionIndex), body.cached);
     }
+    if (url === "/api/assessment/complete") {
+      check(inFlightAutosaves === 0, "Completion waits for autosaves");
+      check(lastBatch?.sectionId === id(302) && lastBatch.direction === "next", "Completion follows the acknowledged last-section batch");
+      check(lastBatch?.answers.find(answer => answer.questionId === id(104))?.answer.answerText === "Last answer", "Last batch carries the final answer");
+      check(!body.answers && !body.answer, "Completion carries no answers");
+      completions++;
+      return Response.json({ status: "redirect", redirectTo: `/${assessmentType === "candidate" ? "assessment" : "employee-assessment"}/${token}/complete` });
+    }
     if (url === "/api/assessment/section-save") {
       check(inFlightAutosaves === 0, "Every started autosave settles before section batch");
       const batch = body as SectionSaveRequest;
       await sleep(60);
       if (failBatch) return new Response("failure", { status: 503 });
+      lastBatch = batch;
       for (const answer of batch.answers) saveDraft(answer.questionId, answer.answer, true);
       const index = sections.findIndex((_value, i) => batch.sectionId === id(300 + i));
       const needsRemediation = index === 0 && saved[parent.id]?.remediationRequired && !saved[id(102)];
@@ -246,12 +254,6 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
     }
     return Response.json({ status: "active", deadlineAt, savedAt: new Date().toISOString() });
   };
-  setSectionActionHandler(data => {
-    check(inFlightAutosaves === 0, "Terminal action waits for autosaves");
-    check(data.get("sectionIndex") === "2" && data.get("direction") === "next", "Only last section uses legacy action");
-    check(data.get(`q_${id(104)}_answerText`) === "Last answer", "Terminal form retains answer");
-    legacySubmissions++;
-  });
   const root = createRoot(host);
   const next = () => {
     const button = host.querySelector<HTMLButtonElement>('button[value="next"]');
@@ -260,14 +262,12 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
   try {
     root.render(<AssessmentTestFlow snapshot={snapshot(0)} assessmentType={assessmentType} token={token} sessionId={id(number)}
       initialDeadlineAt={deadlineAt} contextTitle="Synthetic batch assessment" testTitle="Batch navigation" description={null}
-      instructions="Batch instructions" completedSessionCount={0} sessionCount={1} sectionPrefetchEnabled={prefetch}
+      instructions="Batch instructions" completedSessionCount={0} sessionCount={1}
       presentationSettings={{ presentationMode: "section", allowBack, captureQuestionTime: true }} />);
     await waitFor(() => host.querySelector("textarea"), "batch initial claim");
-    if (prefetch) {
-      await waitFor(() => calls.some(call => call.url === "/api/assessment/section-prefetch"), "batch static lookahead");
-      await sleep(30);
-      check(!host.textContent?.includes("Section question 3"), "Batch preview not displayed before ACK");
-    }
+    await waitFor(() => calls.some(call => call.url === "/api/assessment/section-prefetch"), "batch static lookahead");
+    await sleep(30);
+    check(!host.textContent?.includes("Section question 3"), "Batch preview not displayed before ACK");
     check(host.textContent?.includes("Batch instructions"), "Section instructions are preserved");
     const timer = host.querySelector('p[aria-live="polite"]'); const initialTimer = timer?.textContent;
     host.querySelector<HTMLInputElement>(`input[value="${id(201)}"]`)!.click();
@@ -284,11 +284,9 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
     failSection = false; next();
     await waitFor(() => host.querySelectorAll("textarea").length === 2, "new remediation question appears");
     check(window.location.search === "?section=0", "Unanswered remediation keeps current section");
-    if (prefetch) {
-      const prefetchCount = calls.filter(call => call.url === "/api/assessment/section-prefetch").length;
-      await waitFor(() => calls.filter(call => call.url === "/api/assessment/section-prefetch").length > prefetchCount, "fresh lookahead after remediation refresh");
-      await sleep(30);
-    }
+    const prefetchCount = calls.filter(call => call.url === "/api/assessment/section-prefetch").length;
+    await waitFor(() => calls.filter(call => call.url === "/api/assessment/section-prefetch").length > prefetchCount, "fresh lookahead after remediation refresh");
+    await sleep(30);
     const followup = host.querySelectorAll("textarea")[1];
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(followup, "Follow-up answer");
     followup.dispatchEvent(new Event("input", { bubbles: true }));
@@ -296,7 +294,7 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
     await waitFor(() => host.textContent?.includes("Section question 3"), "batch next section");
     check(window.location.search === "?section=1", "Batch URL advances");
     check(host.querySelector("textarea")?.value === "", "New section starts without old draft");
-    if (prefetch) check(calls.some(call => call.url === "/api/assessment/section" && call.body.cached?.sectionId === id(301)), "Batch transition validates cached next section");
+    check(calls.some(call => call.url === "/api/assessment/section" && call.body.cached?.sectionId === id(301)), "Batch transition validates cached next section");
     check(!host.textContent?.includes("Batch instructions"), "First-section instructions leave with section");
     window.history.back();
     if (allowBack) {
@@ -323,11 +321,13 @@ async function sectionScenario(assessmentType: "candidate" | "employee", allowBa
     check(heartbeatSchedules === 1, "Batch never reschedules heartbeat");
     check(new Set(calls.filter(call => call.body.clientId).map(call => `${call.body.clientId}:${call.body.deviceId}`)).size === 1, "Batch identity stable");
     check(performance.getEntriesByType("navigation").length === 1, "Batch does not reload document");
+    routerTransitions.length = 0;
     textInput("Last answer"); next(); next();
-    await waitFor(() => legacySubmissions === 1, "terminal action handoff");
-    check(legacySubmissions === 1, "Terminal action submitted only once");
-    logs.push(`PASS section ${assessmentType}, allowBack=${allowBack}, prefetch=${prefetch}: autosave drain, batch/read failures, remediation, history, timer, terminal handoff`);
-  } finally { root.unmount(); setSectionActionHandler(null); window.setInterval = originalSetInterval; }
+    await waitFor(() => routerTransitions.length === 1, "terminal completion redirect");
+    check(completions === 1, "Last section completes only once");
+    check(calls.filter(call => call.url === "/api/assessment/section-save" && call.body.sectionId === id(302)).length === 1, "Last section batch sent once");
+    logs.push(`PASS section ${assessmentType}, allowBack=${allowBack}: autosave drain, batch/read failures, remediation, history, timer, prefetch, V2 completion`);
+  } finally { root.unmount(); window.setInterval = originalSetInterval; }
 }
 
 async function completionScenario(assessmentType: "candidate" | "employee", mode: "one_question" | "section" | "empty", last: boolean, number: number) {
@@ -374,11 +374,19 @@ async function completionScenario(assessmentType: "candidate" | "employee", mode
   try {
     root.render(<AssessmentTestFlow snapshot={snapshot} assessmentType={assessmentType} token={token} sessionId={id(number)}
       initialDeadlineAt={deadlineAt} contextTitle="Synthetic completion" testTitle="Finish" description={null} instructions={null}
-      completedSessionCount={0} sessionCount={last ? 1 : 2} completionEnabled
+      completedSessionCount={0} sessionCount={last ? 1 : 2}
       presentationSettings={{ presentationMode: mode === "empty" ? "section" : mode, allowBack: true, captureQuestionTime: true }} />);
-    await waitFor(() => host.querySelector('button[type="submit"]'), "completion claim");
+    // An empty test has no form: its explicit "Продолжить" button completes the session.
+    const finish = () => {
+      if (mode !== "empty") { submit(); return; }
+      const button = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "Продолжить");
+      check(button && !button.disabled, "Continue is available"); button!.click();
+    };
+    await waitFor(() => mode === "empty"
+      ? Array.from(host.querySelectorAll("button")).some(b => b.textContent === "Продолжить" && !b.disabled)
+      : host.querySelector('button[type="submit"]'), "completion claim");
     if (mode !== "empty") textInput("Final saved answer");
-    submit(); submit();
+    finish(); finish();
     await waitFor(() => host.textContent?.includes("Не удалось завершить тест"), "completion transport error");
     check(completes === 1 && routerTransitions.length === 0, "Double click finishes once and does not navigate on error");
     check(writes === (mode === "empty" ? 0 : 1), "No duplicate last-answer batch");
@@ -415,15 +423,13 @@ async function recoveryScenario(assessmentType: "candidate" | "employee", number
 
 void (async () => {
   let number = 1;
-  for (const prefetch of [false, true]) {
-    for (const scope of ["candidate", "employee"] as const) for (const allowBack of [true, false]) await scenario(scope, allowBack, number++, prefetch);
-    for (const scope of ["candidate", "employee"] as const) for (const allowBack of [true, false]) await sectionScenario(scope, allowBack, number++, prefetch);
-  }
+  for (const scope of ["candidate", "employee"] as const) for (const allowBack of [true, false]) await scenario(scope, allowBack, number++);
+  for (const scope of ["candidate", "employee"] as const) for (const allowBack of [true, false]) await sectionScenario(scope, allowBack, number++);
   for (const scope of ["candidate", "employee"] as const) {
     for (const mode of ["one_question", "section", "empty"] as const) for (const last of [false, true]) await completionScenario(scope, mode, last, number++);
     await recoveryScenario(scope, number++);
   }
-  result.textContent = `PASS: 30 browser scenarios\n${logs.join("\n")}`;
+  result.textContent = `PASS: 22 browser scenarios\n${logs.join("\n")}`;
   result.dataset.status = "passed";
 })().catch(error => {
   result.textContent = `FAIL: ${error instanceof Error ? error.stack : String(error)}\n${logs.join("\n")}`;

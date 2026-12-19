@@ -11,8 +11,7 @@ await new Promise((done, reject) => webpack({
   entry: resolve(root, "tests/browser/builder-editor.entry.tsx"),
   output: { path: output, filename: "fixture.js" },
   resolve: { extensions: [".tsx", ".ts", ".js"], alias: {
-    "@/lib/tests/actions$": resolve(root, "tests/browser/builder-import-actions.ts"),
-    "@/lib/tests/builder-actions$": resolve(root, "tests/browser/builder-import-actions.ts"), "@": root,
+    "@": root,
   } },
   module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: resolve(root, "tests/browser/builder-profile-loader.cjs") }] },
   plugins: [new webpack.DefinePlugin({ "process.env.NEXT_PUBLIC_PERFORMANCE_TELEMETRY_ENABLED": JSON.stringify("false") })],

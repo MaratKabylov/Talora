@@ -14,29 +14,23 @@ import * as structured from "../lib/structured-questions.ts";
 import * as presentation from "../lib/tests/presentation-settings.ts";
 import * as contract from "../lib/assessment/section-contract.ts";
 import { reconcilePrefetchedSection } from "../lib/assessment/section-prefetch-contract.ts";
-import type { ActiveAssessment, AssessmentQuestionPageData } from "../lib/assessment/data.ts";
 
 const id = (n: number) => `f5000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const token = "a".repeat(64);
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-function load<T>(path: string, dependencies: Record<string, unknown>, flag = "true"): T {
+function load<T>(path: string, dependencies: Record<string, unknown>): T {
   const { outputText } = transpileModule(read(path), { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, jsx: JsxEmit.ReactJSX } });
   const exports = {};
   compileFunction(outputText, ["exports", "require", "process"])(exports, (specifier: string) => {
     assert.ok(Object.hasOwn(dependencies, specifier), `Unexpected dependency ${specifier}`);
     return dependencies[specifier];
-  }, { env: { ASSESSMENT_SECTION_READ_V2: flag } });
+  }, { env: {} });
   return exports as T;
 }
 const richTextServer = load<typeof import("../lib/rich-text.server.ts")>("../lib/rich-text.server.ts", {
   "server-only": {}, "sanitize-html": { __esModule: true, default: sanitizeHtml }, "@/lib/rich-text": richText,
 });
-const legacyOverviewReader = load<typeof import("../lib/assessment/test-overview.ts")>("../lib/assessment/test-overview.ts", {
-  "server-only": {}, zod: { z }, "@/lib/rich-text.server": richTextServer,
-  "@/lib/supabase/admin": { createAdminClient: () => { throw Error("Legacy overview must not call RPC"); } },
-  "@/lib/observability/server-performance": {}, "@/lib/tests/presentation-settings": presentation,
-});
-function readerHarness(result: unknown = null, flag = "true", fail = false) {
+function readerHarness(result: unknown = null, fail = false) {
   const calls: unknown[][] = [];
   const reader = load<typeof import("../lib/assessment/section-data.ts")>("../lib/assessment/section-data.ts", {
     "server-only": {}, zod: { z }, "@/lib/rich-text.server": richTextServer,
@@ -46,11 +40,10 @@ function readerHarness(result: unknown = null, flag = "true", fail = false) {
     "@/lib/observability/server-performance": { measureServerOperation: (_name: string, task: () => unknown) => task() },
     "@/lib/tests/content-blocks": contentBlocks, "@/lib/answers/option-shuffle": shuffle,
     "@/lib/structured-questions": structured, "./section-contract": contract,
-  }, flag);
+  });
   return { ...reader, calls };
 }
-const request = { assessmentType: "candidate" as const, sessionId: id(7), token,
-  presentationSettings: presentation.DEFAULT_TEST_PRESENTATION_SETTINGS };
+const request = { assessmentType: "candidate" as const, sessionId: id(7), token };
 
 function prefetchHarness(result: unknown = null, fail = false) {
   const calls: unknown[][] = [];
@@ -97,28 +90,25 @@ test("section presenter hides scoring fields, option-target associations and out
   assert.ok(result.section!.questions.every(question => question.options.every(option => Object.keys(option).sort().join() === "id,text")));
 });
 
-test("section presenter preserves V1 deterministic shuffle and restores saved ordering", async () => {
+// Display order captured from the removed V1 reader for rawSectionFixture() and session id(7).
+// It must stay stable: candidates see the same order after reloads and across reader versions.
+const PINNED_V1_ORDER: Record<number, { options: number[]; targets: number[] }> = {
+  20: { options: [30, 32, 31], targets: [42, 40, 41] },
+  21: { options: [], targets: [] },
+  22: { options: [32, 30, 31], targets: [41, 42, 40] },
+  23: { options: [30, 31, 32], targets: [41, 40, 42] },
+};
+
+test("section presenter preserves V1 deterministic shuffle and restores saved ordering", () => {
   const raw = rawSectionFixture();
   const records = raw.section.questions;
-  const answers = Object.entries(raw.answers).map(([question_id, answer]) => ({ question_id, answer_json: answer.answerJson,
-    answer_text: answer.answerText, selected_option_id: answer.selectedOptionId, time_spent_seconds: answer.timeSpentSeconds,
-    is_correct: answer.remediationRequired ? false : null }));
-  // Execute the REAL legacy reader/presenter with only the Supabase transport stubbed.
-  const legacy = load<typeof import("../lib/assessment/data.ts")>("../lib/assessment/data.ts", {
-    "@/lib/supabase/admin": { createAdminClient: () => ({ from: (table: string) => ({ select: () => ({ eq: async () => ({ error: null,
-      data: table === "test_sections" ? [{ ...raw.section, order_index: 0 }] : answers }) }) }) }) },
-    "@/lib/observability/server-performance": { measureServerOperation: (_name: string, task: () => unknown) => task() },
-    "@/lib/rich-text.server": richTextServer, "@/lib/answers/option-shuffle": shuffle,
-    "@/lib/tests/content-blocks": contentBlocks, "@/lib/tests/presentation-settings": presentation, "@/lib/structured-questions": structured,
-  });
-  const assessment = { availability: "active", sessions: [{ id: id(7), test: { versionId: id(3) } }] } as ActiveAssessment;
-  const original = await legacy.getAssessmentQuestionPageData(token, id(7), assessment);
   const { presentAssessmentSection } = readerHarness();
   const result = presentAssessmentSection(raw, id(7));
   for (const question of result.section!.questions) {
-    const previous = original!.questions.find(entry => entry.id === question.id)!;
-    assert.deepEqual(question.options, previous.options);
-    assert.deepEqual(question.matchingTargets, previous.matchingTargets);
+    const pinned = Object.entries(PINNED_V1_ORDER).find(([n]) => id(Number(n)) === question.id)?.[1];
+    assert.ok(pinned, `No pinned order for ${question.id}`);
+    assert.deepEqual(question.options.map(option => option.id), pinned.options.map(id));
+    assert.deepEqual(question.matchingTargets.map(target => target.id), pinned.targets.map(id));
   }
   const restored = structured.createDeterministicShuffledIds(records[2].answer_options.map(option => option.id), "saved-order");
   const withSaved = { ...raw, answers: { ...raw.answers, [id(22)]: { answerJson: { orderedOptionIds: restored }, answerText: null,
@@ -141,93 +131,87 @@ test("section rich text and content blocks retain server-side sanitization", () 
   assert.ok(!json.includes("onclick"));
 });
 
-test("both real test pages use the section reader and pass only its bounded DTO to the client", async () => {
+test("shared test page uses the section reader and passes only its bounded DTO to the client", async () => {
   const require = createRequire(import.meta.url);
   const jsxRuntime = require("react/jsx-runtime");
   const sectionSnapshot = readerHarness().presentAssessmentSection(rawSectionFixture(), id(7));
-  const Session = () => null;
-  const Unavailable = () => null;
+  const Flow = () => null;
+  const Recovery = () => null;
   type Element = { type: unknown; props?: Record<string, unknown>; key?: string };
-  const findSession = (node: unknown): Element | undefined => {
+  const find = (node: unknown, type: unknown): Element | undefined => {
     if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.map(findSession).find(Boolean);
+    if (Array.isArray(node)) return node.map(child => find(child, type)).find(Boolean);
     const element = node as Element;
-    if (element.type === Session) return element;
-    return findSession(element.props?.children);
+    if (element.type === type) return element;
+    return find(element.props?.children, type);
   };
   for (const scope of ["candidate", "employee"] as const) {
-    let fullReads = 0; let scopedReads = 0;
+    let scopedReads = 0;
     let status = "in_progress";
-    const overview = () => ({ availability: "active", consentGivenAt: "2026-09-06T00:00:00Z", companyName: "Company",
-      candidate: { email: "private@example.invalid" }, job: { title: "Job" }, assessment: { title: "Assessment" },
-      sessions: [{ id: id(7), status, deadlineAt: null, test: { title: "Test", description: null, instructions: null,
-        presentationSettings: presentation.DEFAULT_TEST_PRESENTATION_SETTINGS } }] });
-    const page = load<{ default: (props: unknown) => Promise<Element> }>(
-      scope === "candidate" ? "../app/assessment/[token]/test/[sessionId]/page.tsx" : "../app/employee-assessment/[token]/test/[sessionId]/page.tsx", {
-        "react/jsx-runtime": jsxRuntime,
-        "next/navigation": { redirect: (path: string) => { throw Error(`redirect:${path}`); } },
-        "@/components/assessment/assessment-shell": { AssessmentShell: () => null, AssessmentUnavailable: Unavailable },
-        "@/components/assessment/candidate-test-session": { AssessmentTestSession: Session },
-        "@/components/assessment/completion-recovery": { AssessmentCompletionRecovery: () => null },
-        "@/components/assessment/test-taking-guard": { TestTakingGuard: () => null },
-        "@/components/feedback-message": { FeedbackMessage: () => null }, "@/components/ui/rich-text-content": { RichTextContent: () => null },
-        "@/lib/assessment/data": { getAssessmentByToken: overview, getAssessmentQuestionPageData: () => { fullReads++; throw Error("Must not read full content"); } },
-        "@/lib/employee-assessments/public-data": { getEmployeeAssessmentByToken: overview, getEmployeeAssessmentQuestionPageData: () => { fullReads++; throw Error("Must not read full content"); } },
-        "@/lib/assessment/section-data": { getAssessmentSectionSnapshot: (input: { assessmentType: string; requestedIndex: string }) => {
-          assert.equal(input.assessmentType, scope); assert.equal(input.requestedIndex, "0"); scopedReads++; return sectionSnapshot;
-        } },
-        "@/lib/assessment/test-overview": legacyOverviewReader,
-    "@/components/assessment/assessment-test-flow": { AssessmentTestFlow: () => null },
-      });
-    const props = { params: Promise.resolve({ token, sessionId: id(7) }), searchParams: Promise.resolve({ section: "0" }) };
-    const element = await page.default(props);
-    const session = findSession(element);
-    assert.ok(session);
-    assert.deepEqual(session.props?.answers, sectionSnapshot.answers);
-    assert.deepEqual(session.props?.section, sectionSnapshot.section);
-    assert.ok(!JSON.stringify(session.props).includes("private@example.invalid"));
-    assert.equal(scopedReads, 1); assert.equal(fullReads, 0);
+    let nextSessionId: string | null = null;
+    const page = load<typeof import("../components/assessment/assessment-test-page.tsx")>("../components/assessment/assessment-test-page.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "next/navigation": { redirect: (path: string) => { throw Error(`redirect:${path}`); } },
+      "@/components/assessment/assessment-shell": { AssessmentShell: () => null, AssessmentUnavailable: () => null },
+      "@/components/assessment/completion-recovery": { AssessmentCompletionRecovery: Recovery },
+      "@/components/assessment/assessment-test-flow": { AssessmentTestFlow: Flow },
+      "@/components/assessment/test-taking-guard": { TestTakingGuard: () => null },
+      "@/lib/assessment/test-overview": { getAssessmentTestOverview: async (input: { assessmentType: string }) => {
+        assert.equal(input.assessmentType, scope);
+        return { availability: "active", companyName: "Company", contextTitle: "Job", sessionCount: 1, completedSessionCount: 0,
+          nextSessionId, session: { id: id(7), status, deadlineAt: null, test: { title: "Test", description: null, instructions: null,
+            presentationSettings: presentation.DEFAULT_TEST_PRESENTATION_SETTINGS } } };
+      } },
+      "@/lib/assessment/section-data": { getAssessmentSectionSnapshot: (input: { assessmentType: string; requestedIndex: string }) => {
+        assert.equal(input.assessmentType, scope); assert.equal(input.requestedIndex, "0"); scopedReads++; return sectionSnapshot;
+      } },
+    });
+    const props = { assessmentType: scope, token, sessionId: id(7), feedback: { section: "0" } };
+    const flow = find(await page.AssessmentTestPage(props), Flow);
+    assert.ok(flow);
+    assert.deepEqual(flow.props?.snapshot, sectionSnapshot);
+    assert.equal(flow.props?.assessmentType, scope);
+    assert.equal(scopedReads, 1);
     status = "completed";
-    await assert.rejects(page.default(props), /redirect:.*\/complete/);
-    assert.equal(scopedReads, 1); // Terminal pages no longer load question content.
+    assert.ok(find(await page.AssessmentTestPage(props), Recovery)); // Last test: completion recovery, not content.
+    nextSessionId = id(8);
+    await assert.rejects(page.AssessmentTestPage(props), new RegExp(`redirect:.*/test/${id(8)}`));
+    assert.equal(scopedReads, 1); // Terminal pages never load question content.
+  }
+  for (const [path, scope] of [["../app/assessment/[token]/test/[sessionId]/page.tsx", "candidate"],
+    ["../app/employee-assessment/[token]/test/[sessionId]/page.tsx", "employee"]] as const) {
+    const Page = () => null;
+    const route = load<{ default: (props: unknown) => Promise<Element> }>(path, {
+      "react/jsx-runtime": require("react/jsx-runtime"), "@/components/assessment/assessment-test-page": { AssessmentTestPage: Page },
+    });
+    const element = await route.default({ params: Promise.resolve({ token, sessionId: id(7) }), searchParams: Promise.resolve({ section: "1" }) });
+    assert.equal(element.type, Page);
+    assert.deepEqual(element.props, { assessmentType: scope, token, sessionId: id(7), feedback: { section: "1" } });
   }
 });
 
 test("section reader uses one RPC, supports both scopes, and fails closed without legacy fallback", async () => {
   for (const assessmentType of ["candidate", "employee"] as const) {
     const harness = readerHarness(rawSectionFixture());
-    const result = await harness.getAssessmentSectionSnapshot({ ...request, assessmentType, requestedIndex: "2", review: "1" }, async () => { throw Error("Must not load full content"); });
+    const result = await harness.getAssessmentSectionSnapshot({ ...request, assessmentType, requestedIndex: "2", review: "1" });
     assert.equal(result?.section?.id, id(10));
     assert.deepEqual(harness.calls, [["read_assessment_section_v2", { p_scope: assessmentType, p_token: token,
       p_session_id: id(7), p_section_index: 2, p_review: true }]]);
   }
   for (const [raw, fail] of [[{}, false], [null, true]] as const) {
-    const harness = readerHarness(raw, "true", fail);
-    await assert.rejects(harness.getAssessmentSectionSnapshot(request, async () => { throw Error("No fallback"); }), error => !String(error).includes(token));
+    const harness = readerHarness(raw, fail);
+    await assert.rejects(harness.getAssessmentSectionSnapshot(request), error => !String(error).includes(token));
     assert.equal(harness.calls.length, 1);
   }
   const invalid = readerHarness();
-  assert.equal(await invalid.getAssessmentSectionSnapshot({ ...request, sessionId: "invalid" }, async () => null), null);
+  assert.equal(await invalid.getAssessmentSectionSnapshot({ ...request, sessionId: "invalid" }), null);
   assert.deepEqual(invalid.calls, []);
-  assert.equal(await readerHarness(null).getAssessmentSectionSnapshot(request, async () => null), null);
+  assert.equal(await readerHarness(null).getAssessmentSectionSnapshot(request), null);
 });
 
-test("flag-off projection keeps legacy selection but sends only the selected section answers", async () => {
-  const raw = rawSectionFixture();
-  const mapped = readerHarness().presentAssessmentSection(raw, id(7));
-  const section = mapped.section!;
-  const legacyData = { sections: [{ ...section, questions: section.questions.map(question => ({ ...question, matchingScoringMode: "per_pair", orderingScoringMode: "pairwise" })) },
-    { ...section, id: id(11), questions: [{ ...section.questions[1], id: id(90), remediationParentId: null, matchingScoringMode: "per_pair", orderingScoringMode: "pairwise" }] }],
-    answers: { [id(20)]: { ...mapped.answers[id(20)], isCorrect: false }, [id(90)]: { ...mapped.answers[id(20)], answerText: "private other answer", isCorrect: null } },
-  } as unknown as AssessmentQuestionPageData;
-  const off = readerHarness(null, "false");
-  const result = await off.getAssessmentSectionSnapshot(request, async () => legacyData);
-  assert.deepEqual(off.calls, []);
-  assert.deepEqual(Object.keys(result!.answers), [id(20)]);
-  assert.ok(!JSON.stringify(result).includes("private other answer"));
-  assert.ok(!JSON.stringify(result).includes('"isCorrect"'));
-  assert.equal(result!.otherVisibleQuestionCount, 1);
+test("requested section index falls back to the first section for invalid input", () => {
   for (const value of [undefined, "-1", "NaN", "1.2", "Infinity"]) assert.equal(contract.requestedSectionIndex(value), 0);
+  assert.equal(contract.requestedSectionIndex("2"), 2);
 });
 
 test("prefetch presenters retain sanitization/shuffle but exclude premature answers, feedback and scoring", async () => {
