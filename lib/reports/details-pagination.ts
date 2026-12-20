@@ -10,6 +10,8 @@ export type ReportDetailsPageState = {
   hasNextPage: boolean;
   page: number;
   pageSize: number;
+  /** Total number of items across all pages, when known. */
+  totalItems?: number;
 };
 
 function normalizePage(value: number | string | string[] | undefined) {

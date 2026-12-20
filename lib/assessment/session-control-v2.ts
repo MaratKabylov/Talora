@@ -20,6 +20,7 @@ const rpcResponseSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unavailable") }),
   z.object({ status: z.literal("terminal") }),
   z.object({ status: z.literal("expired") }),
+  z.object({ status: z.literal("released") }),
 ]);
 
 // Only these machine codes may become user-visible validation errors. Never echo
@@ -56,7 +57,7 @@ function throwAnswerValidationError(error: { code?: string; message?: string; de
 
 export async function controlSessionLeaseV2(
   identity: ClientIdentity,
-  operation: "claim" | "heartbeat" | "event" | "autosave" | "expire",
+  operation: "claim" | "heartbeat" | "event" | "autosave" | "expire" | "release",
   payload: Record<string, unknown> = {},
 ) {
   const identityArgs = {

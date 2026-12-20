@@ -33,6 +33,7 @@ import {
 } from "@/lib/reports/scoring-details";
 import {
   buildReportAnswerSummary,
+  indexSessionAnswers,
   type ReportAnswerSummary,
   usesCorrectnessSummary,
 } from "@/lib/reports/answer-counts";
@@ -397,6 +398,10 @@ export type EmployeeAssessmentReportDetailsData = {
   };
   sessions: Array<{
     answerSummary: ReportAnswerSummary;
+    /** Answers of this test on earlier report pages, so numbering continues. */
+    answerNumberOffset: number;
+    /** Report answer pages that hold this test's answers. */
+    answerPages: number[];
     answers: Array<{
       answer: string;
       isCorrect: boolean | null;
@@ -1264,11 +1269,14 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
 
   const rawSessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = rawSessions.map((session) => session.id);
-  const [testResultsResult, answersResult] =
+  // The index covers every answer (two light columns) so per-test counts and page
+  // links do not depend on which page is open; it uses the paged query's order.
+  const [testResultsResult, answersResult, answerIndexResult] =
     sessionIds.length === 0
       ? [
           { data: [] as EmployeeTestResultRecord[], error: null },
           { data: [] as EmployeeAnswerRecord[], error: null },
+          { data: [] as { is_correct: boolean | null; session_id: string }[], error: null },
         ]
       : await Promise.all([
           supabase
@@ -1286,11 +1294,22 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
             .order("created_at")
             .order("id")
             .range(answerRange.from, answerRange.to),
+          supabase
+            .from("employee_assessment_answers")
+            .select("session_id, is_correct")
+            .in("session_id", sessionIds)
+            .order("created_at")
+            .order("id"),
         ]);
 
-  if (testResultsResult.error || answersResult.error) {
+  if (testResultsResult.error || answersResult.error || answerIndexResult.error) {
     throw new Error("Unable to load employee assessment report details.");
   }
+  const answerIndex = indexSessionAnswers(
+    (answerIndexResult.data ?? []).map((row) => ({ isCorrect: row.is_correct, sessionId: row.session_id })),
+    REPORT_ANSWERS_PAGE_SIZE,
+    pages.answersPage,
+  );
 
   const answersPage = finishReportDetailsPage(
     (answersResult.data ?? []) as Array<Omit<EmployeeAnswerRecord, "questions">>,
@@ -1415,18 +1434,8 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
   const completionVersionIds = Array.from(
     new Set(completionSessions.map((session) => session.testVersionId)),
   );
-  const [completionAnswerCounts, completionQuestionCounts] = await Promise.all([
-    Promise.all(completionSessions.map(async ({ sessionId }) => {
-      const result = await supabase
-        .from("employee_assessment_answers")
-        .select("id", { count: "exact", head: true })
-        .eq("session_id", sessionId);
-      if (result.error || result.count === null) {
-        throw new Error("Unable to count employee profile answers.");
-      }
-      return [sessionId, result.count] as const;
-    })),
-    Promise.all(completionVersionIds.map(async (testVersionId) => {
+  const completionQuestionCounts = await Promise.all(
+    completionVersionIds.map(async (testVersionId) => {
       const result = await supabase
         .from("questions")
         .select("id, test_sections!inner(test_version_id)", { count: "exact", head: true })
@@ -1435,9 +1444,8 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
         throw new Error("Unable to count employee profile questions.");
       }
       return [testVersionId, result.count] as const;
-    })),
-  ]);
-  const completionAnswersBySession = new Map(completionAnswerCounts);
+    }),
+  );
   const completionQuestionsByVersion = new Map(completionQuestionCounts);
   const sessionsWithAnswers = sessions.map((session) => {
     const result = session.employee_assessment_test_results?.[0] ?? null;
@@ -1465,9 +1473,10 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
         question: answer.question,
         questionType: answer.questionType,
       }));
+    const sessionAnswers = answerIndex.bySession.get(session.id);
     const answerSummary = buildReportAnswerSummary({
-      answeredCount: completionAnswersBySession.get(session.id) ?? answers.length,
-      answers,
+      answeredCount: sessionAnswers?.answered ?? 0,
+      correctness: { correct: sessionAnswers?.correct ?? 0, incorrect: sessionAnswers?.incorrect ?? 0 },
       eligibleCount: completionQuestionsByVersion.get(session.test_version_id) ?? 0,
       usesCorrectness: usesCorrectnessSummary({
         assessmentDomain: version.assessment_domain,
@@ -1476,6 +1485,8 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
     });
 
     return {
+      answerNumberOffset: sessionAnswers?.offsetOnCurrentPage ?? 0,
+      answerPages: sessionAnswers?.pages ?? [],
       answerSummary,
       answers,
       completedAt: session.completed_at,
@@ -1509,7 +1520,7 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
       testTitlesByVersionId,
     ),
     pagination: {
-      answers: answersPage.pagination,
+      answers: { ...answersPage.pagination, totalItems: answerIndex.total },
       integrityEvents: integrityEventsPage.pagination,
     },
     sessions: sessionsWithAnswers,

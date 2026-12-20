@@ -322,6 +322,14 @@ export async function heartbeatCandidateSession(
   return controlCandidateSessionLeaseV2(identity, "heartbeat");
 }
 
+// Sent by a closing tab. Only the current owner's lease is shortened; any other
+// outcome (not owner, terminal, expired) is ignored because nobody reads it.
+export async function releaseCandidateSession(identity: ClientIdentity): Promise<{ status: "released" | "ignored" }> {
+  if (!identitySchema.safeParse(identity).success) return { status: "ignored" };
+  const response = await controlSessionLeaseV2(identity, "release");
+  return { status: response.status === "released" ? "released" : "ignored" };
+}
+
 export async function recordCandidateSessionEvent(
   input: IntegrityEventInput,
 ): Promise<CandidateSessionControlResponse> {

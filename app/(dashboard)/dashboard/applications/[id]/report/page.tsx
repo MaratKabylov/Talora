@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { CancelCandidateAssessmentForm } from "@/components/candidates/cancel-candidate-assessment-form";
 import { FeedbackMessage } from "@/components/feedback-message";
 import { AssessmentDimensionsReport } from "@/components/reports/assessment-dimensions-report";
-import { ReportDetailsPagination } from "@/components/reports/report-details-pagination";
+import { ReportAnswerPagesNote, ReportDetailsPagination } from "@/components/reports/report-details-pagination";
 import { ScoringResultDetails } from "@/components/scoring-result-details";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -460,7 +460,7 @@ async function CandidateAnswersDetails({
         <CardTitle>Ответы кандидата</CardTitle>
         <CardDescription>
           {details.answerCounts.hasCorrectness
-            ? `История прохождения по конкретным версиям тестов. На этой странице верных ответов: ${details.answerCounts.correct}, неверных: ${details.answerCounts.incorrect}.`
+            ? `История прохождения по конкретным версиям тестов. Всего верных ответов: ${details.answerCounts.correct}, неверных: ${details.answerCounts.incorrect}.`
             : "История прохождения по конкретным версиям тестов. Для профильных тестов показываются количество ответов и полнота без оценки правильности."}
         </CardDescription>
       </CardHeader>
@@ -497,14 +497,19 @@ async function CandidateAnswersDetails({
               </summary>
               <div className="mt-4 space-y-4 border-t pt-4">
                 <ScoringResultDetails details={test.scoringDetails} />
-                {test.answers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Ответы отсутствуют.</p>
-                ) : (
+                <ReportAnswerPagesNote
+                  answerPages={test.answerPages}
+                  currentPage={details.pagination.answers.page}
+                  hasAnswersHere={test.answers.length > 0}
+                  params={pageParams}
+                  path={path}
+                />
+                {test.answers.length === 0 ? null : (
                   test.answers.map((answer, index) => (
                     <div className="space-y-2 text-sm" key={`${test.id}-${index}`}>
                       <div className="flex flex-wrap justify-between gap-3">
                         <p className="font-medium">
-                          {index + 1}. {answer.question}
+                          {test.answerNumberOffset + index + 1}. {answer.question}
                         </p>
                         <span className="text-muted-foreground">
                           {QUESTION_TYPE_LABELS[answer.questionType]}

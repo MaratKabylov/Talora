@@ -12,6 +12,7 @@ export type ServerPerformanceOperation =
   | "assessment.event"
   | "assessment.expire"
   | "assessment.heartbeat"
+  | "assessment.release"
   | "assessment.load_candidate"
   | "assessment.load_employee"
   | "assessment.load_question_candidate"

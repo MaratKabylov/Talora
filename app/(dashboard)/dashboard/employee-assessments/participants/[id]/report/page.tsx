@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { CancelEmployeeAssessmentForm } from "@/components/employee-assessments/cancel-employee-assessment-form";
 import { FeedbackMessage } from "@/components/feedback-message";
 import { AssessmentDimensionsReport } from "@/components/reports/assessment-dimensions-report";
-import { ReportDetailsPagination } from "@/components/reports/report-details-pagination";
+import { ReportAnswerPagesNote, ReportDetailsPagination } from "@/components/reports/report-details-pagination";
 import { ScoringResultDetails } from "@/components/scoring-result-details";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -438,7 +438,7 @@ async function EmployeeTestDetails({
         <CardTitle>Тесты</CardTitle>
         <CardDescription>
           {details.answerCounts.hasCorrectness
-            ? `История прохождения тестов. На этой странице верных ответов: ${details.answerCounts.correct}, неверных: ${details.answerCounts.incorrect}.`
+            ? `История прохождения тестов. Всего верных ответов: ${details.answerCounts.correct}, неверных: ${details.answerCounts.incorrect}.`
             : "История прохождения тестов. Для профильных тестов показываются количество ответов и полнота без оценки правильности."}
         </CardDescription>
       </CardHeader>
@@ -482,22 +482,29 @@ async function EmployeeTestDetails({
         <div className="mt-6 space-y-3">
           <h2 className="font-medium">Результаты и ответы сотрудника</h2>
           {details.sessions.every(
-            (session) => session.answers.length === 0 && !session.scoringDetails,
+            (session) => session.answerPages.length === 0 && !session.scoringDetails,
           ) ? (
             <p className="text-sm text-muted-foreground">Результаты пока отсутствуют.</p>
           ) : (
             details.sessions.map((session) =>
-              session.answers.length > 0 || session.scoringDetails ? (
+              session.answerPages.length > 0 || session.scoringDetails ? (
                 <details className="rounded-lg border p-4" key={session.id}>
                   <summary className="cursor-pointer font-medium">
                     {session.testTitle} / {formatReportAnswerSummary(session.answerSummary)}
                   </summary>
                   <div className="mt-4 space-y-4 border-t pt-4">
                     <ScoringResultDetails details={session.scoringDetails} />
+                    <ReportAnswerPagesNote
+                      answerPages={session.answerPages}
+                      currentPage={details.pagination.answers.page}
+                      hasAnswersHere={session.answers.length > 0}
+                      params={pageParams}
+                      path={path}
+                    />
                     {session.answers.map((answer, index) => (
                       <div className="space-y-2 text-sm" key={`${session.id}-${index}`}>
                         <div className="flex flex-wrap justify-between gap-3">
-                          <p className="font-medium">{index + 1}. {answer.question}</p>
+                          <p className="font-medium">{session.answerNumberOffset + index + 1}. {answer.question}</p>
                           <span className="text-muted-foreground">
                             {QUESTION_TYPE_LABELS[answer.questionType]}
                           </span>

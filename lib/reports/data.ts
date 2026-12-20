@@ -50,6 +50,7 @@ import {
 } from "@/lib/reports/details-pagination";
 import {
   buildReportAnswerSummary,
+  indexSessionAnswers,
   type ReportAnswerSummary,
   usesCorrectnessSummary,
 } from "@/lib/reports/answer-counts";
@@ -233,6 +234,10 @@ export type ReportAnswer = {
 
 export type ReportTest = {
   answerSummary: ReportAnswerSummary;
+  /** Answers of this test on earlier report pages, so numbering continues. */
+  answerNumberOffset: number;
+  /** Report answer pages that hold this test's answers. */
+  answerPages: number[];
   answers: ReportAnswer[];
   completedAt: string | null;
   id: string;
@@ -789,22 +794,37 @@ async function getCandidateReportDetailsDataUninstrumented(
 
   const sessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = sessions.map((session) => session.id);
-  const { data: answersData, error: answersError } =
+  // The index covers every answer (two light columns) so per-test counts and page
+  // links do not depend on which page is open; it uses the paged query's order.
+  const [{ data: answersData, error: answersError }, { data: answerIndexData, error: answerIndexError }] =
     sessionIds.length === 0
-      ? { data: [] as unknown[], error: null }
-      : await supabase
-          .from("candidate_answers")
-          .select(
-            "id, session_id, selected_option_id, answer_text, answer_json, is_correct, points_awarded, questions(text, question_type, competency_key, order_index, test_sections(title, order_index), answer_options(id, text, match_text, match_target_id, order_index))",
-          )
-          .in("session_id", sessionIds)
-          .order("created_at")
-          .order("id")
-          .range(answerRange.from, answerRange.to);
+      ? [{ data: [] as unknown[], error: null }, { data: [] as { is_correct: boolean | null; session_id: string }[], error: null }]
+      : await Promise.all([
+          supabase
+            .from("candidate_answers")
+            .select(
+              "id, session_id, selected_option_id, answer_text, answer_json, is_correct, points_awarded, questions(text, question_type, competency_key, order_index, test_sections(title, order_index), answer_options(id, text, match_text, match_target_id, order_index))",
+            )
+            .in("session_id", sessionIds)
+            .order("created_at")
+            .order("id")
+            .range(answerRange.from, answerRange.to),
+          supabase
+            .from("candidate_answers")
+            .select("session_id, is_correct")
+            .in("session_id", sessionIds)
+            .order("created_at")
+            .order("id"),
+        ]);
 
-  if (answersError) {
+  if (answersError || answerIndexError) {
     throw new Error("Unable to load candidate answers.");
   }
+  const answerIndex = indexSessionAnswers(
+    (answerIndexData ?? []).map((row) => ({ isCorrect: row.is_correct, sessionId: row.session_id })),
+    REPORT_ANSWERS_PAGE_SIZE,
+    pages.answersPage,
+  );
 
   const answersPage = finishReportDetailsPage(
     (answersData ?? []) as AnswerRecord[],
@@ -866,18 +886,8 @@ async function getCandidateReportDetailsDataUninstrumented(
   const completionVersionIds = Array.from(
     new Set(completionSessions.map((session) => session.testVersionId)),
   );
-  const [completionAnswerCounts, completionQuestionCounts] = await Promise.all([
-    Promise.all(completionSessions.map(async ({ sessionId }) => {
-      const result = await supabase
-        .from("candidate_answers")
-        .select("id", { count: "exact", head: true })
-        .eq("session_id", sessionId);
-      if (result.error || result.count === null) {
-        throw new Error("Unable to count candidate profile answers.");
-      }
-      return [sessionId, result.count] as const;
-    })),
-    Promise.all(completionVersionIds.map(async (testVersionId) => {
+  const completionQuestionCounts = await Promise.all(
+    completionVersionIds.map(async (testVersionId) => {
       const result = await supabase
         .from("questions")
         .select("id, test_sections!inner(test_version_id)", { count: "exact", head: true })
@@ -886,9 +896,8 @@ async function getCandidateReportDetailsDataUninstrumented(
         throw new Error("Unable to count candidate profile questions.");
       }
       return [testVersionId, result.count] as const;
-    })),
-  ]);
-  const completionAnswersBySession = new Map(completionAnswerCounts);
+    }),
+  );
   const completionQuestionsByVersion = new Map(completionQuestionCounts);
 
   const tests = sessions.map((session) => {
@@ -931,14 +940,17 @@ async function getCandidateReportDetailsDataUninstrumented(
       assessmentDomain: version?.assessment_domain,
       resultShape: version?.result_shape,
     });
+    const sessionAnswers = answerIndex.bySession.get(session.id);
     const answerSummary = buildReportAnswerSummary({
-      answeredCount: completionAnswersBySession.get(session.id) ?? answers.length,
-      answers,
+      answeredCount: sessionAnswers?.answered ?? 0,
+      correctness: { correct: sessionAnswers?.correct ?? 0, incorrect: sessionAnswers?.incorrect ?? 0 },
       eligibleCount: version ? completionQuestionsByVersion.get(version.id) ?? 0 : 0,
       usesCorrectness,
     });
 
     return {
+      answerNumberOffset: sessionAnswers?.offsetOnCurrentPage ?? 0,
+      answerPages: sessionAnswers?.pages ?? [],
       answerSummary,
       answers,
       completedAt: session.completed_at,
@@ -974,7 +986,7 @@ async function getCandidateReportDetailsDataUninstrumented(
       testTitleBySession,
     ),
     pagination: {
-      answers: answersPage.pagination,
+      answers: { ...answersPage.pagination, totalItems: answerIndex.total },
       integrityEvents: integrityEventsPage.pagination,
     },
     tests,

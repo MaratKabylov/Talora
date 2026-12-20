@@ -5,6 +5,7 @@ import {
   buildReportAnswerSummary,
   countAnswerCorrectness,
   formatReportAnswerSummary,
+  indexSessionAnswers,
   usesCorrectnessSummary,
 } from "../lib/reports/answer-counts.ts";
 
@@ -38,7 +39,7 @@ test("completion summary uses total counts independently of the current answer p
   assert.deepEqual(
     buildReportAnswerSummary({
       answeredCount: 27,
-      answers: [{ isCorrect: null }],
+      correctness: { correct: 0, incorrect: 0 },
       eligibleCount: 27,
       usesCorrectness: false,
     }),
@@ -47,7 +48,7 @@ test("completion summary uses total counts independently of the current answer p
   assert.deepEqual(
     buildReportAnswerSummary({
       answeredCount: 2,
-      answers: [{ isCorrect: true }, { isCorrect: false }],
+      correctness: { correct: 1, incorrect: 1 },
       eligibleCount: 32,
       usesCorrectness: true,
     }),
@@ -64,4 +65,23 @@ test("answer summary wording never uses correctness for a profile", () => {
     formatReportAnswerSummary({ correct: 3, incorrect: 1, kind: "correctness" }),
     "Верных: 3 / Неверных: 1",
   );
+});
+
+test("answer index counts whole sessions and maps them to report pages", () => {
+  const rows = [
+    ...Array.from({ length: 26 }, (_, i) => ({ isCorrect: i < 10, sessionId: "learning" })),
+    ...Array.from({ length: 32 }, (_, i) => ({ isCorrect: i < 8, sessionId: "attention" })),
+    ...Array.from({ length: 27 }, () => ({ isCorrect: null, sessionId: "motivation" })),
+    ...Array.from({ length: 24 }, () => ({ isCorrect: null, sessionId: "behavior" })),
+  ];
+  const index = indexSessionAnswers(rows, 50);
+  assert.equal(index.total, 109);
+  assert.deepEqual(index.bySession.get("learning"), { answered: 26, correct: 10, incorrect: 16, offsetOnCurrentPage: 0, pages: [1] });
+  assert.deepEqual(index.bySession.get("attention"), { answered: 32, correct: 8, incorrect: 24, offsetOnCurrentPage: 0, pages: [1, 2] });
+  assert.deepEqual(index.bySession.get("motivation")?.pages, [2]);
+  assert.deepEqual(index.bySession.get("behavior")?.pages, [2, 3]);
+  assert.equal(index.bySession.get("missing"), undefined);
+  const secondPage = indexSessionAnswers(rows, 50, 2);
+  assert.equal(secondPage.bySession.get("attention")?.offsetOnCurrentPage, 24);
+  assert.equal(secondPage.bySession.get("motivation")?.offsetOnCurrentPage, 0);
 });

@@ -9,6 +9,7 @@ const migrationPaths = [
   "20260811120000_assessment_integrity_controls.sql",
   "20260827170000_employee_assessment_integrity_controls.sql",
   "20260906120000_assessment_session_lease_v2.sql",
+  "20261221100000_assessment_session_lease_release.sql",
 ];
 const id = (n: number) => `f2000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const client = "AAAAAAAA-0000-4000-8000-000000000001";
@@ -119,6 +120,41 @@ test("session lease V2 executes in PostgreSQL for candidate and employee scopes"
         await db.exec(`update public.${sessions} set lease_expires_at = clock_timestamp() - interval '1 second'`);
         assert.equal((await invoke("heartbeat", {}, { deviceId: id(31) })).status, "blocked");
         assert.equal((await invoke("heartbeat")).status, "active");
+      });
+
+      await scenario("owner release frees the lease at once without an event; others cannot release", async () => {
+        await claim();
+        const owned = await session();
+        assert.deepEqual(await invoke("release", {}, { clientId: id(30) }), { status: "blocked", retryAfterSeconds: 90 });
+        assert.deepEqual(await session(), owned);
+        assert.deepEqual(await invoke("release"), { status: "released" });
+        const released = await session();
+        assert.equal(released.active_client_id_hash, hash(token, client));
+        assert.ok(Number(released.lease_expires_at) <= Date.now());
+        assert.deepEqual(await journal(), []);
+        // A new tab on the same device takes over immediately (recorded as recovery).
+        assert.equal((await claim({ clientId: id(30) })).status, "active");
+        const rows = await journal();
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].event_type, "session_recovered");
+        assert.deepEqual(rows[0].metadata, { changedDevice: false });
+        // The released tab cannot resume once the lease has moved on.
+        assert.equal((await invoke("heartbeat")).status, "blocked");
+      });
+
+      await scenario("a released owner restored from cache renews its lease if nobody took it", async () => {
+        await claim();
+        await invoke("release");
+        assert.equal((await invoke("heartbeat")).status, "active");
+        assert.ok(Number((await session()).lease_expires_at) > Date.now());
+      });
+
+      await scenario("release of a finished session changes nothing", async () => {
+        await claim();
+        await db.exec(`update public.${sessions} set status = 'completed'`);
+        const before = await session();
+        assert.deepEqual(await invoke("release"), { status: "terminal" });
+        assert.deepEqual(await session(), before);
       });
 
       await scenario("events sanitize metadata, clamp duration and deduplicate retries", async () => {

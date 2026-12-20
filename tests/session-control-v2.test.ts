@@ -107,6 +107,22 @@ test("V2 hot paths use one RPC and no table/assessment reads in both scopes", as
   }
 });
 
+test("release uses one RPC, reports only released/ignored and never redirects", async () => {
+  const released = harness({ response: { status: "released" } });
+  assert.deepEqual(await released.controls.releaseCandidateSession(identity), { status: "released" });
+  assert.equal(released.calls.rpc.length, 1);
+  assert.equal((released.calls.rpc[0][1] as { p_operation: string }).p_operation, "release");
+  assert.deepEqual(released.calls.from, []);
+  for (const response of [{ status: "blocked", retryAfterSeconds: 90 }, { status: "terminal" }, { status: "expired" }, { status: "unavailable" }]) {
+    const other = harness({ response });
+    assert.deepEqual(await other.controls.releaseCandidateSession(identity), { status: "ignored" });
+    assert.equal(other.calls.candidateReads + other.calls.candidateCompletions, 0);
+  }
+  const invalid = harness();
+  assert.deepEqual(await invalid.controls.releaseCandidateSession({ ...identity, token: "bad" }), { status: "ignored" });
+  assert.equal(invalid.calls.rpc.length, 0);
+});
+
 test("V2 strips unexpected fields and keeps public active/blocked responses", async () => {
   const active = harness({ response: { status: "active", deadlineAt: "2026-09-06T14:00:00+05:00", secret: "not public" } });
   assert.deepEqual(await active.controls.heartbeatCandidateSession(identity), {

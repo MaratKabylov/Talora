@@ -7,6 +7,7 @@ import {
   claimCandidateSession,
   expireCandidateSessionIfNeeded,
   heartbeatCandidateSession,
+  releaseCandidateSession,
   recordCandidateSessionEvent,
 } from "@/lib/assessment/session-control";
 import { ForcedChoiceAnswerValidationError } from "@/lib/forced-choice";
@@ -34,6 +35,10 @@ const requestSchema = z.discriminatedUnion("operation", [
   z.object({
     ...identityShape,
     operation: z.literal("heartbeat"),
+  }),
+  z.object({
+    ...identityShape,
+    operation: z.literal("release"),
   }),
   z.object({
     ...identityShape,
@@ -117,13 +122,17 @@ export async function POST(request: NextRequest) {
 
   try {
     const input = parsed.data;
-    const result = await measureServerOperation(
+    const result = await measureServerOperation<
+      Awaited<ReturnType<typeof claimCandidateSession | typeof releaseCandidateSession>>
+    >(
       operation,
       () =>
         input.operation === "claim"
           ? claimCandidateSession(input)
           : input.operation === "heartbeat"
             ? heartbeatCandidateSession(input)
+            : input.operation === "release"
+              ? releaseCandidateSession(input)
             : input.operation === "event"
               ? recordCandidateSessionEvent(input)
               : input.operation === "autosave"

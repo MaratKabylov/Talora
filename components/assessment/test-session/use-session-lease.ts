@@ -266,13 +266,28 @@ export function useLeaseHeartbeat({
       void heartbeat();
       onConnectionRestored();
     };
+    // A closing tab releases its lease so the test reopens at once elsewhere.
+    // Reload keeps the tab's client ID and simply claims the lease back.
+    const handlePageHide = () => {
+      if (completionPendingRef.current) return;
+      void postControl({ ...identity(), operation: "release" }, true).catch(() => undefined);
+    };
+    // A tab restored from the back/forward cache renews its released lease (or
+    // learns that another tab has taken it).
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void heartbeat();
+    };
     window.addEventListener("offline", onConnectionLost);
     window.addEventListener("online", handleOnline);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener("offline", onConnectionLost);
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, [applyControlResponse, completionPendingRef, identity, lockState, navigatingRef, onConnectionLost, onConnectionRestored, onHeartbeatFailed]);
 }
