@@ -103,10 +103,18 @@ export const criterionScoringConfigSchema = z
   })
   .strict()
   .superRefine((config, context) => {
-    if (config.maxPoints <= config.minPoints) {
+    // Equal bounds mark an item that only feeds competency effects and adds no points.
+    if (config.maxPoints < config.minPoints) {
       context.addIssue({
         code: "custom",
-        message: "maxPoints must be greater than minPoints.",
+        message: "maxPoints must not be less than minPoints.",
+        path: ["maxPoints"],
+      });
+    }
+    if (config.strategy === "forced_choice_effects" && config.maxPoints !== config.minPoints) {
+      context.addIssue({
+        code: "custom",
+        message: "forced_choice_effects items carry competency effects only and cannot award points.",
         path: ["maxPoints"],
       });
     }
@@ -204,6 +212,7 @@ export const scoringItemDefinitionSchema = z.discriminatedUnion("scoringModel", 
         "scale",
         "ordering",
         "matching",
+        "forced_choice",
       ]),
       scoringModel: z.literal("criterion"),
     })
@@ -522,7 +531,10 @@ export function validateScoringDefinitionV2(input: {
     definition.assessmentDomain === "attention" &&
     items.some(
       (item) =>
-        item.scoringModel !== "criterion" || item.questionType === "scale",
+        item.scoringModel !== "criterion" ||
+        item.questionType === "scale" ||
+        item.questionType === "forced_choice" ||
+        item.config.maxPoints <= (item.config.minPoints ?? 0),
     )
   ) {
     issues.push(issue(
@@ -538,6 +550,7 @@ export function validateScoringDefinitionV2(input: {
         matching: "matching",
         multiple_choice: "multiple_choice_v1",
         ordering: "ordering",
+        forced_choice: "forced_choice_effects",
         scale: "scale_value",
         single_choice: "single_choice_points",
       } as const;

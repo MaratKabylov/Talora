@@ -6,7 +6,7 @@ export function builderStorageRows(document: BuilderDocumentInput) {
   return {
     version: { title: document.version.title, description: document.version.description,
       instructions: document.version.instructions, duration_minutes: document.version.durationMinutes,
-      scoring_type: document.version.scoringType, settings_json: document.version.presentationSettings },
+      result_shape: document.version.resultShape, settings_json: document.version.presentationSettings },
     sections: document.sections.map((s, i) => ({ id: s.id, title: s.title, description: s.description,
       order_index: i + 1, time_limit_minutes: s.timeLimitMinutes, settings_json: { contentBlocks: s.contentBlocks } })),
     questions: document.sections.flatMap(s => s.questions.map((q, i) => ({ id: q.id, section_id: s.id,

@@ -61,11 +61,16 @@ const importParserV2 = load<typeof import("../lib/tests/import-parser-v2.ts")>(
     zod: { z },
   },
 );
+const derivedItems = load<typeof import("../lib/scoring/derived-items.ts")>(
+  "../lib/scoring/derived-items.ts",
+  {},
+);
 const publicationValidation = load<typeof import("../lib/tests/publication-validation.ts")>(
   "../lib/tests/publication-validation.ts",
   {
     "@/lib/answers/multiple-choice": multipleChoice,
     "@/lib/scoring/definition": definition,
+    "@/lib/scoring/derived-items": derivedItems,
     "@/lib/scoring/types": scoringTypes,
     "@/lib/structured-questions": structuredQuestions,
   },

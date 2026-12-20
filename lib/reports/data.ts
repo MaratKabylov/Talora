@@ -115,7 +115,6 @@ type VersionRecord = {
   result_shape: string | null;
   scoring_config_json: unknown;
   scoring_schema_version: string | null;
-  scoring_type: string;
   test_templates: Relation<TemplateTitleRecord>;
   title: string;
 };
@@ -243,7 +242,6 @@ export type ReportTest = {
   maxScore: number | null;
   requiresReview: boolean;
   scoringDetails: ReportScoringDetails | null;
-  scoringType: string | null;
   startedAt: string | null;
   status: "not_started" | "in_progress" | "completed" | "expired" | "cancelled";
   summary: string | null;
@@ -528,7 +526,7 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
       supabase
         .from("test_sessions")
         .select(
-          "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_passing_score, test_versions(id, title, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category))",
+          "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_passing_score, test_versions(id, title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category))",
         )
         .eq("application_id", applicationId)
         .order("created_at"),
@@ -766,7 +764,7 @@ async function getCandidateReportDetailsDataUninstrumented(
     supabase
       .from("test_sessions")
       .select(
-        "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_passing_score, test_versions(id, title, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title))",
+        "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_passing_score, test_versions(id, title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title))",
       )
       .eq("application_id", applicationId)
       .order("created_at"),
@@ -861,7 +859,6 @@ async function getCandidateReportDetailsDataUninstrumented(
     return version && !usesCorrectnessSummary({
       assessmentDomain: version.assessment_domain,
       resultShape: version.result_shape,
-      scoringType: version.scoring_type,
     })
       ? [{ sessionId: session.id, testVersionId: version.id }]
       : [];
@@ -933,7 +930,6 @@ async function getCandidateReportDetailsDataUninstrumented(
     const usesCorrectness = usesCorrectnessSummary({
       assessmentDomain: version?.assessment_domain,
       resultShape: version?.result_shape,
-      scoringType: version?.scoring_type,
     });
     const answerSummary = buildReportAnswerSummary({
       answeredCount: completionAnswersBySession.get(session.id) ?? answers.length,
@@ -953,7 +949,6 @@ async function getCandidateReportDetailsDataUninstrumented(
       rawScore: result?.raw_score ?? null,
       requiresReview: result?.requires_review ?? false,
       scoringDetails,
-      scoringType: version?.scoring_type ?? null,
       startedAt: session.started_at,
       status: session.status as ReportTest["status"],
       summary: result?.summary ?? null,

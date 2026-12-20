@@ -19,7 +19,6 @@ type PackageTestRecord = {
     id: string;
     status: string;
     result_shape: string | null;
-    scoring_type: string;
     test_templates: Relation<{
       id: string;
       is_system: boolean;
@@ -51,7 +50,6 @@ type TemplateRecord = {
     id: string;
     published_at: string | null;
     result_shape: string | null;
-    scoring_type: string;
     status: string;
     title: string;
     version_number: number;
@@ -92,7 +90,6 @@ export type PublishedTestVersionOption = {
   durationMinutes: number | null;
   isSystem: boolean;
   resultShape: string | null;
-  scoringType: string;
   templateId: string;
   templateTitle: string;
   versionId: string;
@@ -145,7 +142,7 @@ function normalizePackage(record: PackageRecord): AssessmentPackage {
 }
 
 function packageSelect() {
-  return "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, weight, is_required, passing_score, contributes_to_overall, test_versions(id, title, version_number, duration_minutes, status, scoring_type, assessment_domain, result_shape, test_templates(id, title, is_system)))";
+  return "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, weight, is_required, passing_score, contributes_to_overall, test_versions(id, title, version_number, duration_minutes, status, assessment_domain, result_shape, test_templates(id, title, is_system)))";
 }
 
 async function listGrantedSystemTemplateIds(
@@ -230,7 +227,7 @@ export async function listPublishedTestVersionOptions(companyId: string) {
   const [companyTemplatesResult, systemTemplatesResult] = await Promise.all([
     supabase
       .from("test_templates")
-      .select("id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, published_at, scoring_type, assessment_domain, result_shape)")
+      .select("id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, published_at, assessment_domain, result_shape)")
       .eq("company_id", companyId)
       .eq("is_system", false)
       .eq("status", "active")
@@ -238,7 +235,7 @@ export async function listPublishedTestVersionOptions(companyId: string) {
     systemTemplateIds.length > 0
       ? supabase
           .from("test_templates")
-          .select("id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, published_at, scoring_type, assessment_domain, result_shape)")
+          .select("id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, published_at, assessment_domain, result_shape)")
           .in("id", systemTemplateIds)
           .eq("is_system", true)
           .is("company_id", null)
@@ -263,7 +260,6 @@ export async function listPublishedTestVersionOptions(companyId: string) {
           durationMinutes: version.duration_minutes,
           isSystem: template.is_system,
           resultShape: version.result_shape,
-          scoringType: version.scoring_type,
           templateId: template.id,
           templateTitle: template.title,
           versionId: version.id,

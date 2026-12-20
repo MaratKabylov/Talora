@@ -108,13 +108,13 @@ async function editorScenario(scope: "company" | "system") {
     contentBlocks: [], questions: [], timeLimitMinutes: null }];
   // The stored document is rebuilt from the V2 deltas the editor sends.
   let stored = serializeBuilderDocument(editableSections(initialSections), { description: "", durationMinutes: "10", instructions: "",
-    presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS, scoringType: "points" }, id(1), id(2), formatTestVersionTitle(2));
+    presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS, resultShape: "score" }, id(1), id(2), formatTestVersionTitle(2));
   let revision = 7;
   root.render(<TestBuilderEditor imports={sources} loadImportAction={async input => {
     loads++; check(input.sourceVersionId === sources[0].versionId, "Selected version requested"); return pending.promise;
   }} initialSections={initialSections} templateId={id(1)} previewPath={`/${scope}/preview`}
     version={{ id: id(2), versionNumber: 2, status: "draft", title: "v2", description: null, instructions: null,
-      durationMinutes: 10, scoringType: "points", createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
+      durationMinutes: 10, resultShape: "score", createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
       presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS }}
     saveV2={{ revision: String(revision), returnPath: `/${scope}/published`, publishAction: async () => { throw Error("Unexpected publish"); },
       saveAction: async input => {

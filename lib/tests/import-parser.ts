@@ -13,7 +13,6 @@ import {
   TEST_COMPETENCIES,
   type TestCompetencyKey,
 } from "@/lib/tests/builder-constants";
-import { SCORING_TYPE_VALUES } from "@/lib/tests/constants";
 import { getAllowedImportScoringTypes } from "@/lib/tests/import-scoring";
 import type { TalviaTestImportSummary } from "@/lib/tests/import-types";
 import { validateRemediationLinks } from "@/lib/tests/remediation";
@@ -713,7 +712,7 @@ export const talviaTestImportDocumentSchema = z
         duration_minutes: z.number().int().min(1).max(1440),
         instructions: optionalTrimmedText(40000),
         presentation: presentationSchema,
-        scoring_type: z.enum(SCORING_TYPE_VALUES),
+        scoring_type: z.enum(["points", "competency_profile", "manual", "mixed"]),
         sections: z.array(sectionSchema).min(1).max(TALVIA_TEST_IMPORT_MAX_SECTIONS),
         title: trimmedText(2, 180, "Название теста должно содержать минимум два символа."),
       })

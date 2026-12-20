@@ -45,7 +45,7 @@ function snapshotDocument(snapshot: Snapshot, templateId: string): BuilderDocume
   const data = builderSnapshotEditorData(snapshot);
   return serializeBuilderDocument(data.sections, { description: data.version.description ?? "", instructions: data.version.instructions ?? "",
     durationMinutes: data.version.durationMinutes?.toString() ?? "", presentationSettings: data.version.presentationSettings,
-    scoringType: data.version.scoringType }, templateId, data.version.id, formatTestVersionTitle(data.version.versionNumber));
+    resultShape: data.version.resultShape }, templateId, data.version.id, formatTestVersionTitle(data.version.versionNumber));
 }
 function sanitizeDocument(document: BuilderDocumentInput): BuilderDocumentInput {
   return { ...document, version: { ...document.version, description: sanitizeRichTextValue(document.version.description),

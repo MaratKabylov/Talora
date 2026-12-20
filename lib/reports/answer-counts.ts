@@ -18,10 +18,8 @@ export type ReportAnswerSummary =
 export function usesCorrectnessSummary(input: {
   assessmentDomain?: string | null;
   resultShape?: string | null;
-  scoringType?: string | null;
 }) {
   if (input.resultShape === "profile") return false;
-  if (input.scoringType === "competency_profile") return false;
   return !["behavior", "motivation", "personality", "sjt"].includes(
     input.assessmentDomain ?? "",
   );

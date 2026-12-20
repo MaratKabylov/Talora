@@ -1,16 +1,17 @@
 import { validateScoringDefinitionV2 } from "./definition.ts";
 import { scoreRegisteredDomain } from "./domain-registry.ts";
 import { buildScoringResultV2 } from "./engine.ts";
+import { scoringItemsForQuestions } from "./derived-items.ts";
 import {
-  scoreLegacySession,
-  type LegacyAnswerRecord,
-  type LegacyAnswerScore,
-  type LegacyPackageTestRecord,
-  type LegacyQuestionRecord,
-  type LegacySessionRecord,
-  type LegacySessionScore,
-  type LegacyVersionRecord,
-} from "./models/legacy-session.ts";
+  type AnswerScore,
+  type CompetencyTotal,
+  type ScoringAnswerRecord,
+  type ScoringPackageTestRecord,
+  type ScoringQuestionRecord,
+  type ScoringSessionRecord,
+  type ScoringVersionRecord,
+} from "./models/criterion-engine.ts";
+import type { CompetencyKey } from "../jobs/constants.ts";
 import {
   buildCompatibilityCompetencies,
   scoreRegisteredModels,
@@ -25,53 +26,43 @@ import {
   type ScoringWarning,
 } from "./types.ts";
 
-export type SessionCalculation = {
-  answerScores: Map<string, LegacyAnswerScore>;
-  score: LegacySessionScore & { scoringResult: ScoringResultV2 | null };
+export type SessionResultType = "points" | "competency_profile" | "mixed";
+
+export type SessionScore = {
+  competencies: Map<CompetencyKey, CompetencyTotal>;
+  hasForcedChoice: boolean;
+  maxScore: number;
+  packageTest: ScoringPackageTestRecord;
+  percentage: number | null;
+  rawScore: number;
+  requiresReview: boolean;
+  scoringResult: ScoringResultV2;
+  scoringType: SessionResultType;
+  session: ScoringSessionRecord;
 };
 
-/** Selects v2 only for an explicit schema marker. Every other version is legacy. */
+export type SessionCalculation = {
+  answerScores: Map<string, AnswerScore>;
+  score: SessionScore;
+};
+
+/** Every test version is scored by the versioned v2 definition. */
 export function scoreSession(
-  session: LegacySessionRecord,
-  packageTest: LegacyPackageTestRecord,
-  questions: LegacyQuestionRecord[],
-  answers: LegacyAnswerRecord[],
+  session: ScoringSessionRecord,
+  packageTest: ScoringPackageTestRecord,
+  questions: ScoringQuestionRecord[],
+  answers: ScoringAnswerRecord[],
 ): SessionCalculation {
   const version = related(session.test_versions);
-  if (version?.scoring_schema_version !== "2.0") {
-    const legacy = scoreLegacySession(session, packageTest, questions, answers);
-    return {
-      answerScores: legacy.answerScores,
-      score: { ...legacy.score, scoringResult: null },
-    };
-  }
-
-  return scoreV2Session(session, packageTest, questions, answers);
-}
-
-function scoreV2Session(
-  session: LegacySessionRecord,
-  packageTest: LegacyPackageTestRecord,
-  questions: LegacyQuestionRecord[],
-  answers: LegacyAnswerRecord[],
-): SessionCalculation {
-  const version = related(session.test_versions);
-  if (!version) {
+  if (!version || version.scoring_schema_version !== "2.0") {
     throw new ScoringDomainError(
       "INVALID_SCORING_DEFINITION",
-      "A v2 session must reference a test version.",
+      "A scored session must reference a test version with a v2 scoring definition.",
     );
   }
 
   const definition = hydrateDefinition(version);
-  const rawItems = questions.map((question) => ({
-    config: question.scoring_model === null || question.scoring_model === undefined
-      ? null
-      : question.scoring_config_json,
-    id: question.id,
-    questionType: question.question_type,
-    scoringModel: question.scoring_model ?? null,
-  }));
+  const rawItems = scoringItemsForQuestions(questions);
   const validation = validateScoringDefinitionV2({
     criterionScoreIds: DERIVED_CRITERION_SCORE_IDS,
     definition,
@@ -126,11 +117,11 @@ function scoreV2Session(
     ...domainResult.warnings,
     ...modelResult.warnings,
   ];
-  const requiresReview = openTextItems.length > 0;
+  const requiresReview = openTextItems.length > 0 || modelResult.requiresReview;
   if (requiresReview) {
     warnings.push({
       code: "REQUIRES_REVIEW",
-      message: "The assessment contains open-text responses that require manual review.",
+      message: "The assessment contains responses that require manual review.",
     });
   }
 
@@ -184,7 +175,7 @@ function scoreV2Session(
 }
 
 function hydrateDefinition(
-  version: LegacyVersionRecord,
+  version: ScoringVersionRecord,
 ): ScoringDefinitionV2 {
   const config = isRecord(version.scoring_config_json) ? version.scoring_config_json : {};
   return {

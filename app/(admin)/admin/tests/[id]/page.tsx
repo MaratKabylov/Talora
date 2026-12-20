@@ -26,7 +26,7 @@ import {
   getAdminSystemTestVersionUsage,
 } from "@/lib/admin/tests-data";
 import {
-  SCORING_TYPE_LABELS,
+  RESULT_SHAPE_LABELS,
   TEST_TEMPLATE_STATUS_LABELS,
   TEST_VERSION_STATUS_LABELS,
 } from "@/lib/tests/constants";
@@ -164,7 +164,7 @@ export default async function AdminSystemTestPage({
                         <p className="text-muted-foreground">{version.title}</p>
                       </td>
                       <td className="px-4 py-3">{TEST_VERSION_STATUS_LABELS[version.status]}</td>
-                      <td className="px-4 py-3">{SCORING_TYPE_LABELS[version.scoringType]}</td>
+                      <td className="px-4 py-3">{RESULT_SHAPE_LABELS[version.resultShape]}</td>
                       <td className="px-4 py-3">
                         {version.durationMinutes ? `${version.durationMinutes} мин.` : "Не указано"}
                       </td>
@@ -245,7 +245,7 @@ export default async function AdminSystemTestPage({
                         <p className="font-medium">v{version.versionNumber}</p>
                         <p className="text-muted-foreground">{version.title}</p>
                       </td>
-                      <td className="px-4 py-3">{SCORING_TYPE_LABELS[version.scoringType]}</td>
+                      <td className="px-4 py-3">{RESULT_SHAPE_LABELS[version.resultShape]}</td>
                       <td className="px-4 py-3">
                         {version.durationMinutes ? `${version.durationMinutes} мин.` : "Не указано"}
                       </td>

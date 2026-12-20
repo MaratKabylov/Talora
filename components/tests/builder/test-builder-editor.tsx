@@ -13,6 +13,7 @@ import type {
   BuilderImportSource,
   BuilderSection,
 } from "@/lib/tests/builder-data";
+import { RESULT_SHAPE_LABELS, RESULT_SHAPE_VALUES } from "@/lib/tests/constants";
 import type { TestVersion } from "@/lib/tests/data";
 import { formatTestVersionTitle } from "@/lib/tests/version-title";
 import type { BuilderImportAction } from "@/lib/tests/builder-import-contract";
@@ -51,7 +52,7 @@ export function TestBuilderEditor({
     durationMinutes: initialVersion.durationMinutes?.toString() ?? "",
     instructions: initialVersion.instructions ?? "",
     presentationSettings: initialVersion.presentationSettings,
-    scoringType: initialVersion.scoringType,
+    resultShape: initialVersion.resultShape,
   });
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [feedback, setFeedback] = useState("");
@@ -252,18 +253,19 @@ export function TestBuilderEditor({
                 onChange={(event) => {
                   const nextVersion = {
                     ...versionRef.current,
-                    scoringType: event.target.value as TestVersion["scoringType"],
+                    resultShape: event.target.value as TestVersion["resultShape"],
                   };
                   versionRef.current = nextVersion;
                   setVersion(nextVersion);
                   markChanged();
                 }}
-                value={version.scoringType}
+                value={version.resultShape}
               >
-                <option value="points">Баллы</option>
-                <option value="competency_profile">Профиль компетенций</option>
-                <option value="manual">Ручная оценка</option>
-                <option value="mixed">Смешанная</option>
+                {RESULT_SHAPE_VALUES.map((value) => (
+                  <option key={value} value={value}>
+                    {RESULT_SHAPE_LABELS[value]}
+                  </option>
+                ))}
               </Select>
             </div>
             <div className="mt-4 space-y-4 rounded-lg border bg-muted/20 p-4">

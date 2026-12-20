@@ -40,7 +40,7 @@ const id = (n: number) => `fb800000-0000-4000-8000-${String(n).padStart(12, "0")
 function fixture(): BuilderDocumentInput {
   const serialize = load<typeof import("../lib/tests/builder-serialize.ts")>("lib/tests/builder-serialize.ts");
   return serialize.serializeBuilderDocument([section("Section A"), section("Section B")], {
-    description: "", instructions: "", durationMinutes: "20", scoringType: "points",
+    description: "", instructions: "", durationMinutes: "20", resultShape: "score",
     presentationSettings: { allowBack: true, captureQuestionTime: false, presentationMode: "section" },
   }, id(1), id(2), "Version 1");
 }

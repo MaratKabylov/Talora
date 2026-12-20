@@ -28,10 +28,12 @@ test("builder V2 runs real migration with publication guards and atomic revision
     const structured = migration("20260822000000_structured_ordering_matching");
     await db.exec(structured.slice(structured.indexOf("alter table public.answer_options"),
       structured.indexOf("create or replace function")));
-    await db.exec(`alter table public.test_versions add column archived_at timestamptz,
-      add column scoring_schema_version integer default 2, add column scoring_config_json jsonb default '{"kept":true}';
+    await db.exec(`alter table public.test_versions add column archived_at timestamptz;
       alter table public.questions add column scoring_model text default 'kept-model',
       add column scoring_config_json jsonb default '{"kept":true}'`);
+    const scoringExpand = migration("20260823150000_scoring_v2_expand");
+    await db.exec(scoringExpand.slice(scoringExpand.indexOf("alter table public.test_versions"),
+      scoringExpand.indexOf("comment on column public.test_versions.scoring_schema_version")));
     const archive = migration("20260827120000_archive_old_test_versions");
     await db.exec(archive.slice(archive.indexOf("create or replace function public.protect_published_test_version()"),
       archive.indexOf("alter table public.company_audit_logs")));
@@ -45,6 +47,20 @@ test("builder V2 runs real migration with publication guards and atomic revision
     await db.exec(adminSchema.slice(adminSchema.indexOf("create table if not exists public.platform_audit_logs"),
       adminSchema.indexOf("create table if not exists public.platform_company_notes")));
     await db.exec(migration("20260908140000_builder_save_v2_integration"));
+    // A version published before the v2-for-all migration is backfilled from scoring_type.
+    await db.exec(`insert into public.test_templates(id,company_id,is_system,title) values ('${id(16)}',null,true,'Published profile');
+      insert into public.test_versions(id,test_template_id,title,settings_json,scoring_type,status,published_at)
+        values ('${id(17)}','${id(16)}','Published','{}','competency_profile','published',now())`);
+    await db.exec(migration("20261220110000_v2_scoring_for_all_versions"));
+    const backfilled = (await db.query<Record<string, unknown>>("select * from public.test_versions where id=$1", [id(17)])).rows[0];
+    assert.equal(backfilled.scoring_schema_version, "2.0");
+    assert.equal(backfilled.assessment_domain, "other");
+    assert.equal(backfilled.result_shape, "profile");
+    assert.deepEqual((backfilled.scoring_config_json as { overallScore: unknown }).overallScore,
+      { sourceId: "criterion_total", sourceType: "criterion" });
+    assert.equal("scoring_type" in backfilled, false);
+    await assert.rejects(db.query("update public.test_versions set title='Changed' where id=$1", [id(17)]),
+      /Published test versions cannot be edited/);
     await db.exec("grant usage on schema public to service_role; grant select, insert, update, delete on all tables in schema public to service_role");
     await db.exec(`insert into public.companies(id) values ('${id(1)}'), ('${id(2)}');
       insert into public.profiles values ('${id(3)}'), ('${id(4)}'), ('${id(5)}'), ('${id(6)}');
@@ -141,7 +157,7 @@ test("builder V2 runs real migration with publication guards and atomic revision
       const delta = blank(); delta.sections = [section(24)]; delta.questions = [question(34, 24)];
       delta.options = [option(44, 34)]; delta.deletedSections = [id(20)];
       delta.version = { title: "Changed", description: null, instructions: null, duration_minutes: 10,
-        scoring_type: "invalid", settings_json: {} };
+        result_shape: "invalid", settings_json: {} };
       await rejection(() => save(delta), /check constraint/);
       await db.exec(`create function public.reject_builder_delete() returns trigger language plpgsql as $$ begin
         raise exception 'synthetic delete failure'; end; $$;
@@ -160,7 +176,7 @@ test("builder V2 runs real migration with publication guards and atomic revision
       await db.query("update public.questions set media_url=$1 where id=$2", ["/synthetic-media.svg", id(30)]);
       const delta = blank(); delta.sections = [section()]; delta.questions = [question()];
       delta.version = { title: "Saved", description: "Description", instructions: null, duration_minutes: 20,
-        scoring_type: "points", settings_json: { allowBack: false, presentationMode: "section", captureQuestionTime: true } };
+        result_shape: "profile", settings_json: { allowBack: false, presentationMode: "section", captureQuestionTime: true } };
       await save(delta);
       const q = (await db.query<Record<string, unknown>>("select * from public.questions where id=$1", [id(30)])).rows[0];
       assert.deepEqual(q.settings_json, { unknown: "preserved", minSelections: 1, required: true });
@@ -168,7 +184,8 @@ test("builder V2 runs real migration with publication guards and atomic revision
       assert.equal(q.media_url, "/synthetic-media.svg");
       const v = (await db.query<Record<string, unknown>>("select * from public.test_versions where id=$1", [id(13)])).rows[0];
       assert.deepEqual(v.settings_json, { unknown: "preserved", allowBack: false, presentationMode: "section", captureQuestionTime: true });
-      assert.equal(v.scoring_schema_version, 2); assert.deepEqual(v.scoring_config_json, { kept: true });
+      assert.equal(v.result_shape, "profile"); assert.equal(v.scoring_schema_version, "2.0");
+      assert.equal((v.scoring_config_json as { schemaVersion: string }).schemaVersion, "2.0");
       assert.deepEqual((await db.query<{ settings_json: unknown }>("select settings_json from public.test_sections where id=$1", [id(20)])).rows[0].settings_json,
         { unknown: "preserved", contentBlocks: [] });
     });

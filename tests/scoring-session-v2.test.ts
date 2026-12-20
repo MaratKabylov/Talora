@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type {
-  LegacyAnswerRecord,
-  LegacyOptionRecord,
-  LegacyPackageTestRecord,
-  LegacyQuestionRecord,
-  LegacySessionRecord,
-} from "../lib/scoring/models/legacy-session.ts";
+  ScoringAnswerRecord,
+  ScoringOptionRecord,
+  ScoringPackageTestRecord,
+  ScoringQuestionRecord,
+  ScoringSessionRecord,
+} from "../lib/scoring/models/criterion-engine.ts";
 import { scoreSession } from "../lib/scoring/session.ts";
 
-const packageTest: LegacyPackageTestRecord = {
+const packageTest: ScoringPackageTestRecord = {
   is_required: true,
   passing_score: null,
   test_version_id: "version-v2",
@@ -19,8 +19,8 @@ const packageTest: LegacyPackageTestRecord = {
 
 function option(
   id: string,
-  input: Partial<Omit<LegacyOptionRecord, "id">> = {},
-): LegacyOptionRecord {
+  input: Partial<Omit<ScoringOptionRecord, "id">> = {},
+): ScoringOptionRecord {
   return {
     competency_effect_json: null,
     id,
@@ -35,8 +35,8 @@ function option(
 function answer(
   id: string,
   questionId: string,
-  input: Partial<Omit<LegacyAnswerRecord, "id" | "question_id" | "session_id">> = {},
-): LegacyAnswerRecord {
+  input: Partial<Omit<ScoringAnswerRecord, "id" | "question_id" | "session_id">> = {},
+): ScoringAnswerRecord {
   return {
     answer_json: null,
     answer_text: null,
@@ -53,7 +53,7 @@ function v2Session(input: {
   definition: Record<string, unknown>;
   resultShape: "score" | "profile" | "hybrid";
   scoringType: "points" | "competency_profile" | "mixed";
-}): LegacySessionRecord {
+}): ScoringSessionRecord {
   return {
     id: "session-v2",
     status: "completed",
@@ -63,14 +63,13 @@ function v2Session(input: {
       result_shape: input.resultShape,
       scoring_config_json: { schemaVersion: "2.0", ...input.definition },
       scoring_schema_version: "2.0",
-      scoring_type: input.scoringType,
       title: "V2 fixture",
     },
   };
 }
 
 test("explicit v2 marker dispatches knowledge scoring and produces a reproducible snapshot", () => {
-  const questions: LegacyQuestionRecord[] = ["q1", "q2"].map((id) => ({
+  const questions: ScoringQuestionRecord[] = ["q1", "q2"].map((id) => ({
     answer_options: [
       option(`${id}-wrong`, { is_correct: false, order_index: 0, points: 0 }),
       option(`${id}-correct`, { is_correct: true, order_index: 1, points: 2 }),
@@ -141,7 +140,7 @@ test("explicit v2 marker dispatches knowledge scoring and produces a reproducibl
 });
 
 test("v2 profile uses direct and reverse scale bindings without manufacturing overall score", () => {
-  const questions: LegacyQuestionRecord[] = [
+  const questions: ScoringQuestionRecord[] = [
     {
       answer_options: [],
       competency_key: null,
@@ -217,7 +216,7 @@ test("v2 learning keeps initial and recovery performance separate", () => {
   const question = (
     id: string,
     remediationQuestionId: string | null = null,
-  ): LegacyQuestionRecord => ({
+  ): ScoringQuestionRecord => ({
     answer_options: [
       option(`${id}-wrong`, { is_correct: false, points: 0 }),
       option(`${id}-correct`, { is_correct: true, points: 1 }),
@@ -269,7 +268,7 @@ test("v2 learning keeps initial and recovery performance separate", () => {
 });
 
 test("v2 attention uses accuracy as overall and preserves observed time", () => {
-  const questions: LegacyQuestionRecord[] = ["q1", "q2", "q3"].map((id, index) => ({
+  const questions: ScoringQuestionRecord[] = ["q1", "q2", "q3"].map((id, index) => ({
     answer_options: [
       option(`${id}-wrong`, { is_correct: false, points: 0 }),
       option(`${id}-correct`, { is_correct: true, points: 1 }),
@@ -324,7 +323,7 @@ test("v2 attention uses accuracy as overall and preserves observed time", () => 
 });
 
 test("v2 SJT produces situational overall and dimensions without correctness", () => {
-  const questions: LegacyQuestionRecord[] = [{
+  const questions: ScoringQuestionRecord[] = [{
     answer_options: [
       option("avoid", { is_correct: false, points: 0 }),
       option("coach", { is_correct: true, points: 3 }),
@@ -404,18 +403,20 @@ test("v2 SJT produces situational overall and dimensions without correctness", (
   );
 });
 
-test("versions without the v2 marker always stay on the frozen legacy path", () => {
-  const result = scoreSession(
-    {
-      id: "legacy-session",
-      status: "completed",
-      test_version_id: "legacy-version",
-      test_versions: { scoring_type: "points", title: "Legacy" },
-    },
-    { ...packageTest, test_version_id: "legacy-version" },
-    [],
-    [],
+test("versions without a v2 scoring definition are rejected", () => {
+  assert.throws(
+    () =>
+      scoreSession(
+        {
+          id: "unversioned-session",
+          status: "completed",
+          test_version_id: "unversioned-version",
+          test_versions: { title: "Unversioned" },
+        },
+        { ...packageTest, test_version_id: "unversioned-version" },
+        [],
+        [],
+      ),
+    { code: "INVALID_SCORING_DEFINITION" },
   );
-  assert.equal(result.score.scoringResult, null);
-  assert.equal(result.score.percentage, null);
 });

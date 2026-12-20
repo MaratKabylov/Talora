@@ -13,7 +13,7 @@ import type {
   QuestionType,
   TestCompetencyKey,
 } from "@/lib/tests/builder-constants";
-import type { ScoringType, TestTemplateStatus, TestVersionStatus } from "@/lib/tests/constants";
+import type { ResultShape, TestTemplateStatus, TestVersionStatus } from "@/lib/tests/constants";
 import type { TestTemplate, TestVersion } from "@/lib/tests/data";
 import { getTestContentBlocks } from "@/lib/tests/content-blocks";
 import { normalizePresentationSettings } from "@/lib/tests/presentation-settings";
@@ -33,7 +33,7 @@ type VersionRecord = {
   id: string;
   instructions: string | null;
   published_at: string | null;
-  scoring_type: ScoringType;
+  result_shape: ResultShape;
   settings_json: unknown;
   status: TestVersionStatus;
   title: string;
@@ -104,7 +104,7 @@ function normalizeVersion(record: VersionRecord): TestVersion {
     instructions: sanitizeRichTextValue(record.instructions),
     publishedAt: record.published_at,
     presentationSettings: normalizePresentationSettings(record.settings_json),
-    scoringType: record.scoring_type,
+    resultShape: record.result_shape,
     status: record.status,
     title: record.title,
     versionNumber: record.version_number,
@@ -195,7 +195,7 @@ function systemTemplateQuery() {
   return createAdminClient()
     .from("test_templates")
     .select(
-      "id, title, description, category, is_system, status, created_at, updated_at, test_versions(id, version_number, title, description, instructions, duration_minutes, scoring_type, settings_json, status, published_at, created_at)",
+      "id, title, description, category, is_system, status, created_at, updated_at, test_versions(id, version_number, title, description, instructions, duration_minutes, result_shape, settings_json, status, published_at, created_at)",
     )
     .eq("is_system", true)
     .is("company_id", null);

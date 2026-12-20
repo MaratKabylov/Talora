@@ -34,7 +34,6 @@ function PackageTestRow({
     initialPackageTestOverallChoice({
       existing: selected?.contributesToOverall,
       resultShape: version.resultShape,
-      scoringType: version.scoringType,
     }),
   );
   const state = packageTestRowState({

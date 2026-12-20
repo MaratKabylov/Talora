@@ -13,11 +13,10 @@ import {
 
 test("profile tests default out of overall while score tests default in", () => {
   assert.equal(contributesToOverallByDefault({ resultShape: "profile" }), false);
-  assert.equal(contributesToOverallByDefault({ scoringType: "competency_profile" }), false);
   assert.equal(contributesToOverallByDefault({ resultShape: "score" }), true);
 });
 
-test("explicit package setting is authoritative for hybrid and legacy tests", () => {
+test("explicit package setting is authoritative for hybrid and profile tests", () => {
   assert.equal(
     packageTestContributesToOverall({ contributesToOverall: false, resultShape: "score" }),
     false,
@@ -25,7 +24,7 @@ test("explicit package setting is authoritative for hybrid and legacy tests", ()
   assert.equal(
     packageTestContributesToOverall({
       contributesToOverall: true,
-      scoringType: "competency_profile",
+      resultShape: "profile",
     }),
     true,
   );

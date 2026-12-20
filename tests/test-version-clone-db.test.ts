@@ -39,6 +39,7 @@ test("atomic version clone executes production SQL with real content/revision gu
     await db.exec(migration("20260908120000_builder_save_v2"));
     await db.exec(migration("20260908140000_builder_save_v2_integration"));
     await db.exec(migration("20260909120000_atomic_test_version_clone"));
+    await db.exec(migration("20261220110000_v2_scoring_for_all_versions"));
     await db.exec(`grant usage on schema public to service_role, authenticated, anon;
       grant select, insert, update, delete on all tables in schema public to service_role;
       insert into public.companies(id) values ('${id(1)}'),('${id(2)}');
@@ -81,7 +82,7 @@ test("atomic version clone executes production SQL with real content/revision gu
       }
     }
     await db.query(`update public.test_versions set description='<p>Version</p>',instructions='<p>Instructions</p>',duration_minutes=25,
-      scoring_type='mixed',settings_json='{"allowBack":true,"contentBlocks":[],"unknown":[false,null]}',
+      settings_json='{"allowBack":true,"contentBlocks":[],"unknown":[false,null]}',
       scoring_schema_version='2.0',assessment_domain='mixed',result_shape='hybrid',scoring_config_json=$1 where id=$2`,
     [JSON.stringify({ schemaVersion: "2.0", assessmentDomain: "mixed", resultShape: "hybrid", scales: [],
       normAssignments: [{ normSetId: id(500), normSetVersion: 2, scaleId: "stable_scale" }],

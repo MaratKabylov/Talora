@@ -26,27 +26,24 @@ import {
   validateOrderingAnswer,
 } from "../../structured-questions.ts";
 
-export type LegacyScoringType = "points" | "competency_profile" | "manual" | "mixed";
+export type ScoringRelation<T> = T | T[] | null;
 
-export type LegacyRelation<T> = T | T[] | null;
-
-export type LegacyVersionRecord = {
+export type ScoringVersionRecord = {
   assessment_domain?: string | null;
   result_shape?: string | null;
   scoring_config_json?: unknown;
   scoring_schema_version?: string | null;
-  scoring_type: LegacyScoringType;
   title: string;
 };
 
-export type LegacySessionRecord = {
+export type ScoringSessionRecord = {
   id: string;
   status: string;
   test_version_id: string;
-  test_versions: LegacyRelation<LegacyVersionRecord>;
+  test_versions: ScoringRelation<ScoringVersionRecord>;
 };
 
-export type LegacyPackageTestRecord = {
+export type ScoringPackageTestRecord = {
   contributes_to_overall?: boolean | null;
   is_required: boolean;
   passing_score: number | null;
@@ -54,7 +51,7 @@ export type LegacyPackageTestRecord = {
   weight: number;
 };
 
-export type LegacyOptionRecord = {
+export type ScoringOptionRecord = {
   competency_effect_json: Record<string, number> | null;
   id: string;
   is_correct: boolean | null;
@@ -63,8 +60,8 @@ export type LegacyOptionRecord = {
   points: number;
 };
 
-export type LegacyQuestionRecord = {
-  answer_options?: LegacyOptionRecord[] | null;
+export type ScoringQuestionRecord = {
+  answer_options?: ScoringOptionRecord[] | null;
   competency_key: CompetencyKey | null;
   id: string;
   points: number;
@@ -74,12 +71,12 @@ export type LegacyQuestionRecord = {
   settings_json: QuestionSettings | null;
 };
 
-export type LegacySectionRecord = {
-  questions?: LegacyQuestionRecord[] | null;
+export type ScoringSectionRecord = {
+  questions?: ScoringQuestionRecord[] | null;
   test_version_id: string;
 };
 
-export type LegacyAnswerRecord = {
+export type ScoringAnswerRecord = {
   answer_json: Record<string, unknown> | null;
   answer_text: string | null;
   id: string;
@@ -92,25 +89,24 @@ export type LegacyAnswerRecord = {
   time_spent_seconds?: number | null;
 };
 
-export type LegacyCompetencyTotal = {
+export type CompetencyTotal = {
   maxScore: number;
   minScore: number;
   score: number;
 };
 
-export type LegacySessionScore = {
-  competencies: Map<CompetencyKey, LegacyCompetencyTotal>;
-  maxScore: number;
+export type CriterionEngineResult = {
+  answerScores: Map<string, AnswerScore>;
+  competencies: Map<CompetencyKey, CompetencyTotal>;
   hasForcedChoice: boolean;
-  packageTest: LegacyPackageTestRecord;
-  percentage: number | null;
+  /** Recovery items whose parent was answered correctly: excluded from every total. */
+  inactiveQuestionIds: Set<string>;
+  maxScore: number;
   rawScore: number;
   requiresReview: boolean;
-  scoringType: LegacyScoringType;
-  session: LegacySessionRecord;
 };
 
-export type LegacyAnswerScore = {
+export type AnswerScore = {
   isCorrect: boolean | null;
   pointsAwarded: number | null;
   rawScore: number | null;
@@ -120,10 +116,6 @@ const COMPETENCY_KEYS = new Set<CompetencyKey>(
   COMPETENCIES.map((competency) => competency.key),
 );
 
-function related<T>(value: LegacyRelation<T>) {
-  return Array.isArray(value) ? value[0] ?? null : value;
-}
-
 function numberValue(value: unknown, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -132,16 +124,12 @@ function round(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function percentage(score: number, maxScore: number) {
-  return maxScore > 0 ? round(Math.min(Math.max((score / maxScore) * 100, 0), 100)) : null;
-}
-
 function isCompetencyKey(value: string): value is CompetencyKey {
   return COMPETENCY_KEYS.has(value as CompetencyKey);
 }
 
 function addCompetency(
-  competencies: Map<CompetencyKey, LegacyCompetencyTotal>,
+  competencies: Map<CompetencyKey, CompetencyTotal>,
   key: CompetencyKey,
   score: number,
   maxScore: number,
@@ -154,7 +142,7 @@ function addCompetency(
 }
 
 function addCompetencyRange(
-  competencies: Map<CompetencyKey, LegacyCompetencyTotal>,
+  competencies: Map<CompetencyKey, CompetencyTotal>,
   key: CompetencyKey,
   score: number,
   minScore: number,
@@ -169,9 +157,9 @@ function addCompetencyRange(
 }
 
 function getStoredMultipleChoiceScore(
-  question: LegacyQuestionRecord,
-  answer: LegacyAnswerRecord | undefined,
-  options: LegacyOptionRecord[],
+  question: ScoringQuestionRecord,
+  answer: ScoringAnswerRecord | undefined,
+  options: ScoringOptionRecord[],
 ): {
   definition: NormalizedMultipleChoiceDefinition;
   score: MultipleChoiceScoreResult | null;
@@ -229,20 +217,15 @@ function getStoredMultipleChoiceScore(
 }
 
 /**
- * Frozen legacy scorer used whenever a test version has no v2 schema marker.
- * Keep its arithmetic stable so historical v1 definitions remain reproducible.
+ * Point and competency arithmetic behind the v2 `criterion` scoring model.
+ * Callers pass the criterion items only, with `points` already set to the
+ * item's configured maximum. Keep the arithmetic stable: published results
+ * must stay reproducible.
  */
-export function scoreLegacySession(
-  session: LegacySessionRecord,
-  packageTest: LegacyPackageTestRecord,
-  questions: LegacyQuestionRecord[],
-  answers: LegacyAnswerRecord[],
-) {
-  const version = related(session.test_versions);
-  if (!version) {
-    throw new Error("Unable to determine test scoring type.");
-  }
-
+export function scoreCriterionItems(
+  questions: ScoringQuestionRecord[],
+  answers: ScoringAnswerRecord[],
+): CriterionEngineResult {
   const answersByQuestion = new Map(answers.map((answer) => [answer.question_id, answer]));
   const questionsById = new Map(questions.map((question) => [question.id, question]));
   const remediationParentByTarget = new Map<string, string>();
@@ -252,12 +235,13 @@ export function scoreLegacySession(
       remediationParentByTarget.set(remediationQuestionId, question.id);
     }
   }
-  const competencies = new Map<CompetencyKey, LegacyCompetencyTotal>();
-  const answerScores = new Map<string, LegacyAnswerScore>();
+  const competencies = new Map<CompetencyKey, CompetencyTotal>();
+  const answerScores = new Map<string, AnswerScore>();
+  const inactiveQuestionIds = new Set<string>();
   let rawScore = 0;
   let maxScore = 0;
   let hasForcedChoice = false;
-  let requiresReview = version.scoring_type === "manual";
+  let requiresReview = false;
 
   for (const question of questions) {
     const remediationParentId = remediationParentByTarget.get(question.id);
@@ -273,6 +257,7 @@ export function scoreLegacySession(
         isMultipleChoiceV1(parent.settings_json) &&
         getStoredMultipleChoiceScore(parent, parentAnswer, parentOptions).score?.isCorrect === false;
       if (selectedParentOption?.is_correct !== false && !multipleChoiceParentIsIncorrect) {
+        inactiveQuestionIds.add(question.id);
         const inactiveAnswer = answersByQuestion.get(question.id);
         if (inactiveAnswer) {
           answerScores.set(inactiveAnswer.id, {
@@ -517,16 +502,11 @@ export function scoreLegacySession(
 
   return {
     answerScores,
-    score: {
-      competencies,
-      hasForcedChoice,
-      maxScore: round(maxScore),
-      packageTest,
-      percentage: percentage(rawScore, maxScore),
-      rawScore: round(rawScore),
-      requiresReview,
-      scoringType: version.scoring_type,
-      session,
-    } satisfies LegacySessionScore,
+    competencies,
+    hasForcedChoice,
+    inactiveQuestionIds,
+    maxScore: round(maxScore),
+    rawScore: round(rawScore),
+    requiresReview,
   };
 }

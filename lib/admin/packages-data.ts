@@ -52,7 +52,6 @@ type TemplateRecord = {
     duration_minutes: number | null;
     id: string;
     result_shape: string | null;
-    scoring_type: string;
     status: string;
     title: string;
     version_number: number;
@@ -106,7 +105,7 @@ function systemPackageQuery() {
   return createAdminClient()
     .from("assessment_packages")
     .select(
-      "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, weight, is_required, passing_score, contributes_to_overall, test_versions(id, title, version_number, duration_minutes, scoring_type, assessment_domain, result_shape, test_templates(id, title, is_system)))",
+      "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, weight, is_required, passing_score, contributes_to_overall, test_versions(id, title, version_number, duration_minutes, assessment_domain, result_shape, test_templates(id, title, is_system)))",
     )
     .eq("is_system", true)
     .is("company_id", null);
@@ -131,7 +130,7 @@ export async function listAdminPublishedSystemTestVersionOptions(): Promise<
   const { data, error } = await admin
     .from("test_templates")
     .select(
-      "id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, scoring_type, assessment_domain, result_shape)",
+      "id, title, is_system, test_versions(id, version_number, title, duration_minutes, status, assessment_domain, result_shape)",
     )
     .eq("is_system", true)
     .is("company_id", null)
@@ -151,7 +150,6 @@ export async function listAdminPublishedSystemTestVersionOptions(): Promise<
           durationMinutes: version.duration_minutes,
           isSystem: true,
           resultShape: version.result_shape,
-          scoringType: version.scoring_type,
           templateId: template.id,
           templateTitle: template.title,
           versionId: version.id,

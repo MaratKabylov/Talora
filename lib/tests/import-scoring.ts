@@ -9,6 +9,14 @@ export type ImportQuestionType =
 
 export type ImportScoringType = "points" | "competency_profile" | "manual" | "mixed";
 
+/** Labels for the `scoring_type` field of the JSON import formats. */
+export const IMPORT_SCORING_TYPE_LABELS: Record<ImportScoringType, string> = {
+  points: "Балльная оценка",
+  competency_profile: "Профиль компетенций",
+  manual: "Ручная проверка",
+  mixed: "Смешанная оценка",
+};
+
 export function getAllowedImportScoringTypes(
   questionTypes: readonly ImportQuestionType[],
 ): readonly ImportScoringType[] {

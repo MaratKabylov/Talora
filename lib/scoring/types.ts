@@ -23,6 +23,7 @@ export const CRITERION_STRATEGIES = [
   "scale_value",
   "ordering",
   "matching",
+  "forced_choice_effects",
 ] as const;
 export const DERIVED_CRITERION_SCORE_IDS = [
   "criterion_total",
@@ -114,7 +115,8 @@ export type ScoringItemDefinition =
         | "multiple_choice"
         | "scale"
         | "ordering"
-        | "matching";
+        | "matching"
+        | "forced_choice";
       scoringModel: "criterion";
     }
   | {

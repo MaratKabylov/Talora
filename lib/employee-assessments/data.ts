@@ -202,7 +202,6 @@ type ReportTestVersionRecord = {
   result_shape: string | null;
   scoring_config_json: unknown;
   scoring_schema_version: string | null;
-  scoring_type: string;
   test_template_id: string;
   test_templates?: Relation<ReportTestTemplateTitleRecord>;
   title: string;
@@ -764,7 +763,7 @@ async function getEmployeeComparisonDataUninstrumented(companyId: string, assess
       : supabase
           .from("test_versions")
           .select(
-            "id, title, test_template_id, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json",
+            "id, title, test_template_id, scoring_schema_version, assessment_domain, result_shape, scoring_config_json",
           )
           .in("id", versionIds),
     missingParticipantIds.length === 0
@@ -1059,7 +1058,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
       : await supabase
           .from("test_versions")
           .select(
-            "id, title, test_template_id, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category)",
+            "id, title, test_template_id, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category)",
           )
           .in("id", versionIds);
 
@@ -1384,7 +1383,7 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
       : await supabase
           .from("test_versions")
           .select(
-            "id, title, test_template_id, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category)",
+            "id, title, test_template_id, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category)",
           )
           .in("id", versionIds);
 
@@ -1409,7 +1408,6 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
     return version && !usesCorrectnessSummary({
       assessmentDomain: version.assessment_domain,
       resultShape: version.result_shape,
-      scoringType: version.scoring_type,
     })
       ? [{ sessionId: session.id, testVersionId: version.id }]
       : [];
@@ -1474,7 +1472,6 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
       usesCorrectness: usesCorrectnessSummary({
         assessmentDomain: version.assessment_domain,
         resultShape: version.result_shape,
-        scoringType: version.scoring_type,
       }),
     });
 

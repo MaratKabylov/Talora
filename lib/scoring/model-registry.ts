@@ -5,14 +5,14 @@ import {
   type ForcedChoiceBlockResponse,
 } from "./models/forced-choice.ts";
 import {
-  scoreLegacySession,
-  type LegacyAnswerRecord,
-  type LegacyAnswerScore,
-  type LegacyCompetencyTotal,
-  type LegacyPackageTestRecord,
-  type LegacyQuestionRecord,
-  type LegacySessionRecord,
-} from "./models/legacy-session.ts";
+  scoreCriterionItems,
+  type AnswerScore,
+  type CompetencyTotal,
+  type ScoringAnswerRecord,
+  type ScoringPackageTestRecord,
+  type ScoringQuestionRecord,
+  type ScoringSessionRecord,
+} from "./models/criterion-engine.ts";
 import { scoreScales, type ScaleItemResponse } from "./models/scale.ts";
 import { scoreSjt, type SjtItemResponse } from "./models/sjt.ts";
 import { normalizeScore, roundOutput } from "./normalization.ts";
@@ -32,22 +32,24 @@ export type ModelScoreTotal = {
 };
 
 export type ModelScoringContext = {
-  answerByQuestion: Map<string, LegacyAnswerRecord>;
-  answers: LegacyAnswerRecord[];
+  answerByQuestion: Map<string, ScoringAnswerRecord>;
+  answers: ScoringAnswerRecord[];
   definition: ScoringDefinitionV2;
   items: ScoringItemDefinition[];
-  packageTest: LegacyPackageTestRecord;
-  questionById: Map<string, LegacyQuestionRecord>;
-  questions: LegacyQuestionRecord[];
-  session: LegacySessionRecord;
+  packageTest: ScoringPackageTestRecord;
+  questionById: Map<string, ScoringQuestionRecord>;
+  questions: ScoringQuestionRecord[];
+  session: ScoringSessionRecord;
 };
 
 export type ModelScoringResult = {
-  answerScores: Map<string, LegacyAnswerScore>;
-  criterionCompetencies: Map<CompetencyKey, LegacyCompetencyTotal>;
+  answerScores: Map<string, AnswerScore>;
+  criterionCompetencies: Map<CompetencyKey, CompetencyTotal>;
   criterionScores: ScoreValue[];
   forcedChoiceScores: ForcedChoiceScoreValue[];
   hasForcedChoice: boolean;
+  /** An answer could not be scored automatically and needs manual review. */
+  requiresReview: boolean;
   scaleScores: ScoreValue[];
   totals: Map<string, ModelScoreTotal>;
   warnings: ScoringWarning[];
@@ -63,26 +65,38 @@ const criterionAdapter: ScoringModelAdapter = {
   score(context, result) {
     const items = itemsForModel(context.items, "criterion");
     const itemIds = new Set(items.map((item) => item.id));
-    const legacy = scoreLegacySession(
-      context.session,
-      context.packageTest,
+    const engine = scoreCriterionItems(
       items.flatMap((item) => {
         const question = context.questionById.get(item.id);
         return question ? [{ ...question, points: item.config.maxPoints }] : [];
       }),
       context.answers.filter((answer) => itemIds.has(answer.question_id)),
     );
-    legacy.answerScores.forEach((score, answerId) => {
+    engine.answerScores.forEach((score, answerId) => {
       result.answerScores.set(answerId, score);
     });
-    result.criterionCompetencies = legacy.score.competencies;
+    result.criterionCompetencies = engine.competencies;
+    result.hasForcedChoice ||= engine.hasForcedChoice;
+    result.requiresReview ||= engine.requiresReview;
 
-    const scores = buildCriterionScores(items, context.answerByQuestion, result.answerScores);
+    const scores = buildCriterionScores(
+      items,
+      context.answerByQuestion,
+      result.answerScores,
+      engine.inactiveQuestionIds,
+    );
     result.criterionScores.push(...scores);
     const total = scores.find((score) => score.id === "criterion_total");
+    const overall = context.definition.overallScore;
+    if (!total && overall?.sourceType === "criterion" && overall.sourceId === "criterion_total") {
+      // Nothing awards points (profile-only or open-text tests): no overall score.
+      result.criterionScores.push(notApplicableScore("criterion_total", false));
+    }
     if (total) {
       result.totals.set("criterion_total", {
-        maxScore: items.reduce((sum, item) => sum + item.config.maxPoints, 0),
+        maxScore: items
+          .filter((item) => isPointItem(item) && !engine.inactiveQuestionIds.has(item.id))
+          .reduce((sum, item) => sum + item.config.maxPoints, 0),
         rawScore: total.raw_score,
       });
     }
@@ -193,8 +207,8 @@ const forcedChoiceAdapter: ScoringModelAdapter = {
             : null,
       };
     });
-    result.hasForcedChoice = blocks.length > 0;
     if (blocks.length === 0) return;
+    result.hasForcedChoice = true;
 
     const methods = new Set(blocks.map((block) => block.config.method));
     if (methods.size !== 1) {
@@ -247,6 +261,7 @@ export function scoreRegisteredModels(
     criterionScores: [],
     forcedChoiceScores: [],
     hasForcedChoice: false,
+    requiresReview: false,
     scaleScores: [],
     totals: new Map(),
     warnings: [],
@@ -266,13 +281,35 @@ export function itemsForModel<M extends ScoringItemDefinition["scoringModel"]>(
   >;
 }
 
+type CriterionItem = Extract<ScoringItemDefinition, { scoringModel: "criterion" }>;
+
+/** Effects-only items (equal bounds) feed competencies but never point totals. */
+function isPointItem(item: CriterionItem) {
+  return item.config.maxPoints > (item.config.minPoints ?? 0);
+}
+
+function notApplicableScore(id: string, answered: boolean): ScoreValue {
+  return {
+    confidence: createCoverageConfidence(answered ? 1 : 0, 1),
+    id,
+    norm_score: null,
+    normalized_score: null,
+    raw_score: null,
+    status: "not_applicable",
+  };
+}
+
 function buildCriterionScores(
-  items: readonly Extract<ScoringItemDefinition, { scoringModel: "criterion" }>[],
-  answerByQuestion: Map<string, LegacyAnswerRecord>,
-  answerScores: Map<string, LegacyAnswerScore>,
+  allItems: readonly CriterionItem[],
+  answerByQuestion: Map<string, ScoringAnswerRecord>,
+  answerScores: Map<string, AnswerScore>,
+  inactiveQuestionIds: ReadonlySet<string>,
 ): ScoreValue[] {
-  const scores = items.map((item): ScoreValue => {
+  const counts = (item: CriterionItem) =>
+    isPointItem(item) && !inactiveQuestionIds.has(item.id);
+  const scores = allItems.map((item): ScoreValue => {
     const answer = answerByQuestion.get(item.id);
+    if (!counts(item)) return notApplicableScore(item.id, Boolean(answer));
     const awarded = answer ? answerScores.get(answer.id)?.pointsAwarded : null;
     const raw = Math.min(
       Math.max(awarded ?? item.config.minPoints ?? 0, item.config.minPoints ?? 0),
@@ -291,6 +328,7 @@ function buildCriterionScores(
       status: "ok",
     };
   });
+  const items = allItems.filter(counts);
   if (items.length === 0) return scores;
 
   const minimum = items.reduce((sum, item) => sum + (item.config.minPoints ?? 0), 0);
@@ -311,7 +349,7 @@ function buildCriterionScores(
 }
 
 export function buildCompatibilityCompetencies(
-  criterionCompetencies: Map<CompetencyKey, LegacyCompetencyTotal>,
+  criterionCompetencies: Map<CompetencyKey, CompetencyTotal>,
   definition: ScoringDefinitionV2,
   scaleScores: readonly ScoreValue[],
   forcedChoiceScores: readonly ForcedChoiceScoreValue[],

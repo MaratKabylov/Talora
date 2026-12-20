@@ -23,7 +23,7 @@ import type {
   TalviaTestImportPreviewState,
   TalviaTestImportResult,
 } from "@/lib/tests/import-types";
-import { SCORING_TYPE_LABELS } from "@/lib/tests/constants";
+import { IMPORT_SCORING_TYPE_LABELS } from "@/lib/tests/import-scoring";
 import { TEST_COMPETENCY_LABELS, type TestCompetencyKey } from "@/lib/tests/builder-constants";
 
 const INITIAL_PREVIEW_STATE: TalviaTestImportPreviewState = { status: "idle" };
@@ -182,7 +182,7 @@ export function TestImportWizard({
               <div className="rounded-lg border p-4">
                 <p className="text-sm text-muted-foreground">Тип оценки</p>
                 <p className="mt-1 font-medium">
-                  {SCORING_TYPE_LABELS[preview.summary.scoringType]}
+                  {IMPORT_SCORING_TYPE_LABELS[preview.summary.scoringType]}
                 </p>
               </div>
               <div className="rounded-lg border p-4">

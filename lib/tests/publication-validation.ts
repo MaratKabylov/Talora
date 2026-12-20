@@ -8,6 +8,7 @@ import {
   validateMultipleChoiceDefinition,
 } from "@/lib/answers/multiple-choice";
 import { validateScoringDefinitionV2 } from "@/lib/scoring/definition";
+import { scoringItemsForQuestions } from "@/lib/scoring/derived-items";
 import type { ScoringDefinitionV2 } from "@/lib/scoring/types";
 import { DERIVED_CRITERION_SCORE_IDS } from "@/lib/scoring/types";
 
@@ -136,12 +137,7 @@ export function validateQuestionsForPublication(
       resultShape: version.result_shape,
       schemaVersion: version.scoring_schema_version,
     } as ScoringDefinitionV2;
-    const items = sections.flatMap((section) => section.questions ?? []).map((question) => ({
-      config: question.scoring_model ? question.scoring_config_json : null,
-      id: question.id,
-      questionType: question.question_type,
-      scoringModel: question.scoring_model ?? null,
-    }));
+    const items = scoringItemsForQuestions(sections.flatMap((section) => section.questions ?? []));
     const validation = validateScoringDefinitionV2({
       criterionScoreIds: DERIVED_CRITERION_SCORE_IDS,
       definition,

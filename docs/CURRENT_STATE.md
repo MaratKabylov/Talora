@@ -1,18 +1,21 @@
 # Текущее состояние Talvia
 
-Обновлено: 2026-12-19.
+Обновлено: 2026-12-20.
 
-## Перестройка: этап 1 — удаление legacy-путей и разбиение прохождения теста (2026-12-19)
+## Перестройка (план `docs/39_REBUILD_PLAN.md`, аудит `docs/38_TECHNICAL_AUDIT.md`)
 
-- План: `docs/39_REBUILD_PLAN.md` (этапы 0–8, статус и итог этапа 1). Аудит: `docs/38_TECHNICAL_AUDIT.md`.
-- Исходное условие: живых данных нет (MVP); схему и код можно перестраивать без обратной совместимости. Удалённые миграции — только по явному разрешению.
-- Этап 0 закоммичен и запушен (`8d2970d`): зависимости обновлены, CI на GitHub прошёл полностью. Осталась цепочка `exceljs` (3 high / 6 moderate).
-- Этап 1a закоммичен и запушен (`b07584f`), CI прошёл: удалены флаги `SESSION_CONTROL_V2`, `ASSESSMENT_SECTION_READ_V2`, `ASSESSMENT_OVERVIEW_V2`, `ASSESSMENT_SOFT_NAVIGATION_V2`, `ASSESSMENT_SECTION_SAVE_V2`, `ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2` и все legacy-ветки за ними (≈ −4,5 тыс. строк). Прохождение теста, сохранение, завершение и конструктор работают только через V2 RPC/API.
-- Этап 1b (не закоммичен): `candidate-test-session.tsx` (≈1790 строк) разбит на `components/assessment/test-session/` — оркестратор `assessment-test-session.tsx` (навигация, отправка, завершение), хуки `use-session-lease` (claim, дедлайн, heartbeat), `use-question-timer`, `use-section-autosave`, `use-integrity-monitor`, `use-section-prefetch`, `use-flow-guards`, чистые `answer-draft`/`session-control-client` и компоненты отображения. Поведение не менялось.
-- Флаг `ASSESSMENT_ASYNC_SCORING_V2` переименован в `ASSESSMENT_ASYNC_SCORING` (код, `.env.example`, тесты, staging-скрипт). Если старое имя задано в окружении деплоя — переименовать там же. Вторая эксплуатационная настройка: `PERFORMANCE_TELEMETRY_ENABLED`.
-- Удалённая БД не менялась. Неизвестно, применены ли на удалённой БД V2-миграции, без которых код теперь не работает (session lease/answer v2, section read/save/prefetch, overview, completion v2, builder v2): до деплоя сверить с `supabase/migrations/`.
-- Проверки локально после 1b: lint, typecheck, `npm test` 533/533, build, browser navigation 22/22 (builder-сценарии 7/7 и 8/8 — после 1a, конструктор в 1b не менялся). Staging smoke не выполнялся.
-- Следующий шаг: коммит 1b; этап 2 — нужно решение по «Универсальной карте потенциала» (перевести на V2 или удалить).
+- Исходное условие: живых данных нет (MVP); схему и код можно перестраивать. Удалённые миграции — только по явному разрешению.
+- Этап 0 (`8d2970d`), 1a (`b07584f`), 1b (`e132404`) закоммичены и запушены, CI зелёный. Флаги V2 удалены; прохождение теста разбито на `components/assessment/test-session/`; флаг `ASSESSMENT_ASYNC_SCORING` (на Vercel не задан → синхронный скоринг). Устаревшие V2-флаги удалены из env Vercel (2026-12-20).
+- Vercel деплоит main автоматически: этапы 1a/1b уже в Production.
+- **Этап 2 (не закоммичен, 2026-12-20):**
+  - Скоринг только V2: legacy-ветка удалена; legacy-движок стал арифметикой модели `criterion` (`lib/scoring/models/criterion-engine.ts`); вопросы без явной конфигурации (конструктор, простой JSON-импорт) получают её из содержимого (`lib/scoring/derived-items.ts`); `criterion` поддерживает forced choice и пункты без баллов; неактивные recovery-вопросы не входят в `criterion_total`.
+  - `scoring_type` → `result_shape` во всём коде и UI; «Ручная проверка» убрана (открытые ответы и так требуют проверки).
+  - Миграции: `20261220100000_remove_universal_potential_map.sql` (карта архивирована, убрана из пакетов, веса перенормированы), `20261220110000_v2_scoring_for_all_versions.sql` (бэкфилл V2 всех версий, NOT NULL, 4 RPC обновлены, колонка `scoring_type` удалена).
+  - Оставлены сознательно: простой JSON-импорт (v1) — формат конструктора, пишет V2; `lib/assessment-results/legacy-*` — показ компетенций для V2-результатов.
+- Проверки этапа 2 локально: lint, typecheck, `npm test` 536/536 (DB-тесты на PGlite применяют обе миграции), build, browser builder-editor 7/7, builder-import 8/8. Navigation не перезапускался (прохождение не менялось).
+- **Риск деплоя:** код этапа 2 требует обеих миграций. Push в main сразу уйдёт в Production (автодеплой Vercel), а миграции на удалённой БД не применены → скоринг упадёт на версиях без V2-описания. Перед push: применить миграции (с разрешения) или отключить автодеплой.
+- Не сделано в этапе 2 (перенесено в этап 5): публикация V2-версий системных тестов (на удалённой БД есть 4 V2-черновика) и V2-seed.
+- Следующий шаг: решение по деплою этапа 2 и коммит; этап 3 (типы Supabase) требует Supabase CLI/токен или Docker.
 
 ## Предыдущий этап (2026-09-27)
 

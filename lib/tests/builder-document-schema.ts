@@ -2,7 +2,7 @@ import { z } from "zod";
 import { hasUniqueOptionIds } from "@/lib/answers/option-shuffle";
 import { MATCHING_SCORING_MODES, ORDERING_SCORING_MODES } from "@/lib/structured-questions";
 import { DIFFICULTY_VALUES, QUESTION_TYPE_VALUES, TEST_COMPETENCIES, type TestCompetencyKey } from "./builder-constants";
-import { SCORING_TYPE_VALUES } from "./constants";
+import { RESULT_SHAPE_VALUES } from "./constants";
 import { testContentBlockSchema } from "./content-blocks";
 import { TEST_PRESENTATION_MODES } from "./presentation-settings";
 const competencyKeys = TEST_COMPETENCIES.map(c => c.key) as [TestCompetencyKey, ...TestCompetencyKey[]];
@@ -142,7 +142,7 @@ export const builderDocumentSchema = z.object({
       captureQuestionTime: z.boolean(),
       presentationMode: z.enum(TEST_PRESENTATION_MODES),
     }),
-    scoringType: z.enum(SCORING_TYPE_VALUES),
+    resultShape: z.enum(RESULT_SHAPE_VALUES),
     title: z.string().trim().min(2).max(180),
   }),
   versionId: z.string().uuid(),

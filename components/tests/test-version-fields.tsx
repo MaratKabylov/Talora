@@ -2,7 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select } from "@/components/ui/select";
-import { SCORING_TYPE_LABELS, SCORING_TYPE_VALUES } from "@/lib/tests/constants";
+import { RESULT_SHAPE_LABELS, RESULT_SHAPE_VALUES } from "@/lib/tests/constants";
 import type { TestTemplate, TestVersion } from "@/lib/tests/data";
 import { formatTestVersionTitle } from "@/lib/tests/version-title";
 
@@ -53,16 +53,16 @@ export function TestVersionFields({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="scoringType">Тип оценки</Label>
+          <Label htmlFor="resultShape">Тип оценки</Label>
           <Select
-            defaultValue={version?.scoringType ?? "points"}
+            defaultValue={version?.resultShape ?? "score"}
             disabled={disabled}
-            id="scoringType"
-            name="scoringType"
+            id="resultShape"
+            name="resultShape"
           >
-            {SCORING_TYPE_VALUES.map((value) => (
+            {RESULT_SHAPE_VALUES.map((value) => (
               <option key={value} value={value}>
-                {SCORING_TYPE_LABELS[value]}
+                {RESULT_SHAPE_LABELS[value]}
               </option>
             ))}
           </Select>

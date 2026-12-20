@@ -29,7 +29,6 @@ test("returns zero counts when no answer is evaluated", () => {
 
 test("profile and ipsative domains use completion instead of correctness", () => {
   assert.equal(usesCorrectnessSummary({ resultShape: "profile" }), false);
-  assert.equal(usesCorrectnessSummary({ scoringType: "competency_profile" }), false);
   assert.equal(usesCorrectnessSummary({ assessmentDomain: "behavior", resultShape: "hybrid" }), false);
   assert.equal(usesCorrectnessSummary({ assessmentDomain: "sjt", resultShape: "hybrid" }), false);
   assert.equal(usesCorrectnessSummary({ assessmentDomain: "attention", resultShape: "score" }), true);

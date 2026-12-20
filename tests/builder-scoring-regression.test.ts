@@ -1,35 +1,46 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  scoreLegacySession,
-  type LegacyAnswerRecord,
-  type LegacyOptionRecord,
-  type LegacyPackageTestRecord,
-  type LegacyQuestionRecord,
-  type LegacySessionRecord,
-} from "../lib/scoring/models/legacy-session.ts";
+import { DEFAULT_SCORING_CONFIG } from "../lib/scoring/derived-items.ts";
+import type {
+  ScoringAnswerRecord,
+  ScoringOptionRecord,
+  ScoringPackageTestRecord,
+  ScoringQuestionRecord,
+  ScoringSessionRecord,
+} from "../lib/scoring/models/criterion-engine.ts";
+import { scoreSession } from "../lib/scoring/session.ts";
 
-const packageTest: LegacyPackageTestRecord = {
+// Builder tests carry no explicit question scoring. These fixtures pin the
+// point, competency and remediation arithmetic they had under the former
+// legacy scorer, now reached through the v2 engine with derived criterion items.
+
+const packageTest: ScoringPackageTestRecord = {
   is_required: true,
   passing_score: 65,
   test_version_id: "version-1",
   weight: 1,
 };
 
-function session(scoringType: "points" | "competency_profile" | "manual" | "mixed") {
+function session(resultShape: "score" | "profile" | "hybrid") {
   return {
     id: "session-1",
     status: "completed",
     test_version_id: "version-1",
-    test_versions: { scoring_type: scoringType, title: "Legacy fixture" },
-  } satisfies LegacySessionRecord;
+    test_versions: {
+      assessment_domain: "other",
+      result_shape: resultShape,
+      scoring_config_json: DEFAULT_SCORING_CONFIG,
+      scoring_schema_version: "2.0",
+      title: "Builder fixture",
+    },
+  } satisfies ScoringSessionRecord;
 }
 
 function option(
   id: string,
-  input: Partial<Omit<LegacyOptionRecord, "id">> = {},
-): LegacyOptionRecord {
+  input: Partial<Omit<ScoringOptionRecord, "id">> = {},
+): ScoringOptionRecord {
   return {
     competency_effect_json: null,
     id,
@@ -44,8 +55,8 @@ function option(
 function answer(
   id: string,
   questionId: string,
-  input: Partial<Omit<LegacyAnswerRecord, "id" | "question_id" | "session_id">> = {},
-): LegacyAnswerRecord {
+  input: Partial<Omit<ScoringAnswerRecord, "id" | "question_id" | "session_id">> = {},
+): ScoringAnswerRecord {
   return {
     answer_json: null,
     answer_text: null,
@@ -57,8 +68,8 @@ function answer(
   };
 }
 
-test("legacy session keeps point, scale and competency arithmetic unchanged", () => {
-  const questions: LegacyQuestionRecord[] = [
+test("builder questions keep point, scale and competency arithmetic", () => {
+  const questions: ScoringQuestionRecord[] = [
     {
       answer_options: [
         option("wrong", { is_correct: false, points: 0 }),
@@ -79,7 +90,7 @@ test("legacy session keeps point, scale and competency arithmetic unchanged", ()
       settings_json: { max: 5, min: 1 },
     },
   ];
-  const result = scoreLegacySession(session("points"), packageTest, questions, [
+  const result = scoreSession(session("score"), packageTest, questions, [
     answer("a-single", "single", { selected_option_id: "correct" }),
     answer("a-scale", "scale", { answer_json: { value: 4 } }),
   ]);
@@ -105,8 +116,8 @@ test("legacy session keeps point, scale and competency arithmetic unchanged", ()
   });
 });
 
-test("legacy remediation excludes an inactive recovery item from all totals", () => {
-  const questions: LegacyQuestionRecord[] = [
+test("builder remediation excludes an inactive recovery item from all totals", () => {
+  const questions: ScoringQuestionRecord[] = [
     {
       answer_options: [
         option("incorrect", { is_correct: false, points: 0 }),
@@ -133,7 +144,7 @@ test("legacy remediation excludes an inactive recovery item from all totals", ()
       settings_json: null,
     },
   ];
-  const result = scoreLegacySession(session("points"), packageTest, questions, [
+  const result = scoreSession(session("score"), packageTest, questions, [
     answer("a-initial", "initial", { selected_option_id: "correct" }),
     answer("a-recovery", "recovery", { selected_option_id: "retry-correct" }),
   ]);
@@ -148,8 +159,8 @@ test("legacy remediation excludes an inactive recovery item from all totals", ()
   });
 });
 
-test("legacy forced choice remains a profile without a manufactured overall score", () => {
-  const question: LegacyQuestionRecord = {
+test("builder forced choice remains a profile without a manufactured overall score", () => {
+  const question: ScoringQuestionRecord = {
     answer_options: [
       option("most", { competency_effect_json: { communication: 1 } }),
       option("middle", { competency_effect_json: { responsibility: 1 } }),
@@ -161,7 +172,7 @@ test("legacy forced choice remains a profile without a manufactured overall scor
     question_type: "forced_choice",
     settings_json: { mode: "most_least" },
   };
-  const result = scoreLegacySession(session("competency_profile"), packageTest, [question], [
+  const result = scoreSession(session("profile"), packageTest, [question], [
     answer("a-forced", "forced", {
       answer_json: { leastOptionId: "least", mostOptionId: "most" },
     }),
@@ -180,5 +191,69 @@ test("legacy forced choice remains a profile without a manufactured overall scor
     maxScore: 1,
     minScore: -1,
     score: -1,
+  });
+});
+
+test("builder open-text tests require review and have no overall score", () => {
+  const question: ScoringQuestionRecord = {
+    answer_options: [],
+    competency_key: null,
+    id: "essay",
+    points: 0,
+    question_type: "open_text",
+    settings_json: null,
+  };
+  const result = scoreSession(session("score"), packageTest, [question], [
+    answer("a-essay", "essay", { answer_text: "My answer" }),
+  ]);
+
+  assert.equal(result.score.requiresReview, true);
+  assert.equal(result.score.percentage, null);
+  assert.equal(result.score.scoringResult.status, "requires_review");
+  assert.deepEqual(result.answerScores.get("a-essay"), {
+    isCorrect: null,
+    pointsAwarded: null,
+    rawScore: null,
+  });
+});
+
+test("builder zero-point questions feed competencies without changing the point total", () => {
+  const questions: ScoringQuestionRecord[] = [
+    {
+      answer_options: [
+        option("calm", { competency_effect_json: { work_adaptability: 2 } }),
+        option("rush", { competency_effect_json: { work_adaptability: 0 } }),
+      ],
+      competency_key: null,
+      id: "style",
+      points: 0,
+      question_type: "single_choice",
+      settings_json: null,
+    },
+    {
+      answer_options: [
+        option("wrong", { is_correct: false, points: 0 }),
+        option("right", { is_correct: true, points: 2 }),
+      ],
+      competency_key: null,
+      id: "fact",
+      points: 2,
+      question_type: "single_choice",
+      settings_json: null,
+    },
+  ];
+  const result = scoreSession(session("hybrid"), packageTest, questions, [
+    answer("a-style", "style", { selected_option_id: "calm" }),
+    answer("a-fact", "fact", { selected_option_id: "wrong" }),
+  ]);
+
+  assert.equal(result.score.rawScore, 0);
+  assert.equal(result.score.maxScore, 2);
+  assert.equal(result.score.percentage, 0);
+  assert.equal(result.score.scoringType, "mixed");
+  assert.deepEqual(result.score.competencies.get("work_adaptability"), {
+    maxScore: 2,
+    minScore: 0,
+    score: 2,
   });
 });

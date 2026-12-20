@@ -51,11 +51,11 @@ function inputValue(input: HTMLInputElement | HTMLTextAreaElement, value: string
 const saveRequests: BuilderDocumentInput[] = [];
 const loadImportAction = async () => ({ ok: false as const, error: "Not used" });
 const version = { id: id(2), versionNumber: 2, status: "draft" as const, title: "v2", description: null, instructions: null,
-  durationMinutes: 10, scoringType: "points" as const, createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
+  durationMinutes: 10, resultShape: "score" as const, createdAt: "2026-09-08T00:00:00Z", publishedAt: null,
   presentationSettings: DEFAULT_TEST_PRESENTATION_SETTINGS };
 function documentSaver(sections: BuilderSection[]) {
   let stored = serializeBuilderDocument(editableSections(sections), { description: "", durationMinutes: "10", instructions: "",
-    presentationSettings: version.presentationSettings, scoringType: version.scoringType }, id(1), version.id, formatTestVersionTitle(version.versionNumber));
+    presentationSettings: version.presentationSettings, resultShape: version.resultShape }, id(1), version.id, formatTestVersionTitle(version.versionNumber));
   let revision = 7;
   return async (input: BuilderSaveRequest): Promise<BuilderV2Result> => {
     check(input.expectedRevision === String(revision), "Save uses the acknowledged revision");

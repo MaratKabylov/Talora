@@ -2,7 +2,7 @@ import type { BuilderDocumentInput } from "./builder-document-schema";
 import type { BuilderSection } from "./builder-data";
 import type { TestVersion } from "./data";
 export type BuilderVersionFields = { description: string; durationMinutes: string; instructions: string;
-  presentationSettings: TestVersion["presentationSettings"]; scoringType: TestVersion["scoringType"] };
+  presentationSettings: TestVersion["presentationSettings"]; resultShape: TestVersion["resultShape"] };
 const nullableText = (value: string) => value.trim() || null;
 export function serializeBuilderDocument(currentSections: BuilderSection[], currentVersion: BuilderVersionFields,
   templateId: string, versionId: string, versionTitle: string): BuilderDocumentInput {
@@ -56,7 +56,7 @@ export function serializeBuilderDocument(currentSections: BuilderSection[], curr
         durationMinutes: currentVersion.durationMinutes ? Number(currentVersion.durationMinutes) : null,
         instructions: nullableText(currentVersion.instructions),
         presentationSettings: currentVersion.presentationSettings,
-        scoringType: currentVersion.scoringType,
+        resultShape: currentVersion.resultShape,
         title: versionTitle,
       },
       versionId: versionId,

@@ -1,11 +1,10 @@
 export type OverallContributionMetadata = {
   contributesToOverall?: boolean | null;
   resultShape?: string | null;
-  scoringType?: string | null;
 };
 
 export function contributesToOverallByDefault(metadata: OverallContributionMetadata) {
-  return metadata.resultShape !== "profile" && metadata.scoringType !== "competency_profile";
+  return metadata.resultShape !== "profile";
 }
 
 export type PackageTestOverallChoice = "true" | "false" | "";
@@ -13,7 +12,6 @@ export type PackageTestOverallChoice = "true" | "false" | "";
 export function initialPackageTestOverallChoice(input: {
   existing?: boolean | null;
   resultShape?: string | null;
-  scoringType?: string | null;
 }): PackageTestOverallChoice {
   if (typeof input.existing === "boolean") return String(input.existing) as "true" | "false";
   if (input.resultShape === "hybrid") return "";

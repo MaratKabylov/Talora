@@ -60,9 +60,14 @@
   `docs/08_TALVIA_TEST_IMPORT_SCHEMA_V1.json`, `lib/scoring/models/legacy-session.ts`,
   `lib/assessment-results/legacy-*`, legacy-ветку в `lib/scoring/session.ts`.
 - Системные тесты: опубликовать четыре V2-версии (Learning, Attention, Work Behavior,
-  Motivation). **Решение владельца:** «Универсальная карта потенциала» — перевести на V2
-  или удалить.
+  Motivation). **Решение владельца (2026-12-20):** «Универсальную карту потенциала» удалить.
 - Seed системных тестов (`docs/03_SEED_SYSTEM_TESTS.json`, `supabase/seed`) — только V2.
+
+Уточнение по ходу работы: legacy-движок оказался арифметикой модели `criterion` и считал
+все тесты конструктора, поэтому он не удалён, а стал `lib/scoring/models/criterion-engine.ts`.
+Простой JSON-формат импорта (v1) — это формат конструктора; он оставлен и пишет V2-версии.
+`lib/assessment-results/legacy-*` — показ строк компетенций, нужен и V2-результатам; оставлен.
+Публикация V2-версий системных тестов и V2-seed перенесены в этап 5 (пересоздание БД).
 
 ## Этап 3 — типы Supabase
 
@@ -99,6 +104,8 @@
 ## Этап 5 — baseline-миграция
 
 После этапов 2 и 4: одна миграция, отражающая итоговую схему, вместо 72+ исторических.
+Seed системных тестов — только V2 (`artifacts/talvia-scoring-v2-imports/*.json`), пакет
+«Стартовая позиция / общий потенциал» ссылается на V2-версии, карты потенциала нет.
 **Требуется:** локальный Postgres/Supabase для сборки и проверки baseline и разрешение
 владельца на пересоздание удалённой БД.
 
@@ -127,8 +134,9 @@
 |---|---|
 | 0 | выполнен |
 | 1a | выполнен, `b07584f`, CI пройден |
-| 1b | выполнен (код готов, локально проверен) |
-| 2–8 | не начаты |
+| 1b | выполнен, `e132404`, CI пройден |
+| 2 | код и миграции готовы, локально проверены; публикация V2 системных тестов и seed — в этапе 5 |
+| 3–8 | не начаты |
 
 ### Итог этапа 1 (2026-12-19)
 
@@ -158,3 +166,22 @@
   `section-questions-form.tsx`. Поведение не менялось.
 - `ASSESSMENT_ASYNC_SCORING_V2` → `ASSESSMENT_ASYNC_SCORING`.
 - Проверки: lint, typecheck, `npm test` 533/533, build, browser navigation 22/22.
+
+### Итог этапа 2 (2026-12-20)
+
+- Скоринг: legacy-ветка в `lib/scoring/session.ts` удалена, каждая версия считается V2.
+  Вопросы без явной конфигурации получают `criterion`-конфигурацию из содержимого
+  (`lib/scoring/derived-items.ts`). `criterion` поддерживает forced choice
+  (`forced_choice_effects`) и пункты без баллов (только эффекты компетенций); неактивные
+  recovery-вопросы исключены из `criterion_total`. Арифметика тестов конструктора закреплена
+  `tests/builder-scoring-regression.test.ts` (бывший legacy-регресс).
+- Миграция `20261220110000_v2_scoring_for_all_versions.sql`: бэкфилл V2-описания всех версий
+  (`scoring_type` → `result_shape`, `manual` → `score`), NOT NULL и значения по умолчанию,
+  обновлены `import_*_test_v1`, `save_builder_delta_v2`, `clone_published_test_version`,
+  колонка `scoring_type` удалена. Конструктор и формы выбирают `result_shape`.
+- Миграция `20261220100000_remove_universal_potential_map.sql`: карта потенциала архивирована
+  (опубликованные версии неизменяемы), убрана из пакетов, веса участвующих тестов
+  перенормированы. Окончательно удаляется админом или исчезнет в baseline этапа 5.
+- Проверки: lint, typecheck, `npm test` 536/536 (DB-тесты применяют обе новые миграции),
+  build, browser builder-editor 7/7, builder-import 8/8.
+

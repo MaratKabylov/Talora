@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeRichTextValue } from "@/lib/rich-text.server";
-import { SCORING_TYPE_VALUES, TEST_TEMPLATE_STATUS_VALUES } from "@/lib/tests/constants";
+import { RESULT_SHAPE_VALUES, TEST_TEMPLATE_STATUS_VALUES } from "@/lib/tests/constants";
 import { formatTestVersionTitle } from "@/lib/tests/version-title";
 import { clonePublishedTestVersion } from "@/lib/tests/clone-service";
 
@@ -46,7 +46,7 @@ const versionSchema = z.object({
   description: optionalText(20000),
   durationMinutes: optionalDuration,
   instructions: optionalText(40000),
-  scoringType: z.enum(SCORING_TYPE_VALUES),
+  resultShape: z.enum(RESULT_SHAPE_VALUES),
 });
 
 function formString(formData: FormData, key: string) {
@@ -71,7 +71,7 @@ function parseVersion(formData: FormData) {
     description: formString(formData, "versionDescription"),
     durationMinutes: formString(formData, "durationMinutes"),
     instructions: formString(formData, "instructions"),
-    scoringType: formString(formData, "scoringType"),
+    resultShape: formString(formData, "resultShape"),
   });
 }
 
@@ -255,7 +255,7 @@ export async function createSystemTestTemplateAction(formData: FormData) {
       description: sanitizeRichTextValue(version.data.description),
       duration_minutes: version.data.durationMinutes,
       instructions: sanitizeRichTextValue(version.data.instructions),
-      scoring_type: version.data.scoringType,
+      result_shape: version.data.resultShape,
       status: "draft",
       test_template_id: createdTemplate.id,
       title: formatTestVersionTitle(versionNumber),
@@ -424,7 +424,7 @@ export async function createSystemTestVersionAction(formData: FormData) {
       description: sanitizeRichTextValue(version.data.description),
       duration_minutes: version.data.durationMinutes,
       instructions: sanitizeRichTextValue(version.data.instructions),
-      scoring_type: version.data.scoringType,
+      result_shape: version.data.resultShape,
       status: "draft",
       test_template_id: templateId.data,
       title: formatTestVersionTitle(nextVersionNumber),

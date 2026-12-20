@@ -19,20 +19,22 @@ import {
   type InterpretationPolicy,
 } from "@/lib/scoring/interpretation-policy";
 import {
-  type LegacyAnswerRecord as AnswerRecord,
-  type LegacyCompetencyTotal as CompetencyTotal,
-  type LegacyPackageTestRecord as PackageTestRecord,
-  type LegacyQuestionRecord as QuestionRecord,
-  type LegacyScoringType as ScoringType,
-  type LegacySectionRecord as SectionRecord,
-  type LegacySessionRecord as SessionRecord,
-  type LegacySessionScore as SessionScore,
-} from "@/lib/scoring/models/legacy-session";
+  type CompetencyTotal,
+  type ScoringAnswerRecord as AnswerRecord,
+  type ScoringPackageTestRecord as PackageTestRecord,
+  type ScoringQuestionRecord as QuestionRecord,
+  type ScoringSectionRecord as SectionRecord,
+  type ScoringSessionRecord as SessionRecord,
+} from "@/lib/scoring/models/criterion-engine";
 import {
   calculateAssessmentComposite,
   normalizeAssessmentCompositeConfig,
 } from "@/lib/scoring/models/assessment-composite";
-import { scoreSession } from "@/lib/scoring/session";
+import {
+  scoreSession,
+  type SessionResultType as ScoringType,
+  type SessionScore,
+} from "@/lib/scoring/session";
 import {
   capHighRiskRecommendation,
   parseRecommendationPolicy,
@@ -155,7 +157,7 @@ function getResultLevel(
   scoringType: ScoringType,
   configuredLevel?: string | null,
 ) {
-  if (requiresReview || scoringType === "manual") {
+  if (requiresReview) {
     return "requires_review";
   }
 
@@ -401,7 +403,7 @@ export async function scoreCompletedApplication(
   const [sessionsResult, requirementsResult] = await Promise.all([
     admin
       .from("test_sessions")
-      .select("id, status, test_version_id, package_weight, package_is_required, package_passing_score, package_contributes_to_overall, test_versions(title, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json)")
+      .select("id, status, test_version_id, package_weight, package_is_required, package_passing_score, package_contributes_to_overall, test_versions(title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json)")
       .eq("application_id", applicationId),
     admin
       .from("job_competency_weights")
@@ -617,7 +619,6 @@ export async function scoreCompletedApplication(
         packageTestContributesToOverall({
           contributesToOverall: score.packageTest.contributes_to_overall,
           resultShape: version?.result_shape,
-          scoringType: score.scoringType,
         })
       );
     },
@@ -870,7 +871,7 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
   const [sessionsResult, requirementsResult] = await Promise.all([
     admin
       .from("employee_assessment_sessions")
-      .select("id, status, test_version_id, package_weight, package_is_required, package_passing_score, package_contributes_to_overall, test_versions(title, scoring_type, scoring_schema_version, assessment_domain, result_shape, scoring_config_json)")
+      .select("id, status, test_version_id, package_weight, package_is_required, package_passing_score, package_contributes_to_overall, test_versions(title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json)")
       .eq("participant_id", participantId),
     admin
       .from("employee_assessment_competency_weights")
@@ -1133,7 +1134,6 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
         packageTestContributesToOverall({
           contributesToOverall: score.packageTest.contributes_to_overall,
           resultShape: version?.result_shape,
-          scoringType: score.scoringType,
         })
       );
     },
