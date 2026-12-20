@@ -1,0 +1,341 @@
+{
+  "schema_version": "talvia.test.v2",
+  "scoring": {
+    "assessment_domain": "attention",
+    "composites": [],
+    "dimensions": [],
+    "items": [
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_match_1",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_match_2",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_signal_1",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points",
+        "signal_classification": {
+          "target_present": true
+        }
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_signal_2",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points",
+        "signal_classification": {
+          "target_present": false
+        }
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_signal_3",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points",
+        "signal_classification": {
+          "target_present": true
+        }
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "at_signal_4",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points",
+        "signal_classification": {
+          "target_present": false
+        }
+      }
+    ],
+    "learning_scoring": null,
+    "norm_assignments": [],
+    "overall_score": {
+      "source_key": "attention_accuracy",
+      "source_type": "criterion"
+    },
+    "result_shape": "score",
+    "scoring_version": "2.0",
+    "thresholds": [
+      {
+        "code": "low",
+        "label": "Низкий",
+        "max": 39.99,
+        "min": 0
+      },
+      {
+        "code": "medium",
+        "label": "Средний",
+        "max": 69.99,
+        "min": 40
+      },
+      {
+        "code": "high",
+        "label": "Высокий",
+        "max": 100,
+        "min": 70
+      }
+    ]
+  },
+  "test": {
+    "category": "attention_to_detail",
+    "description": "Служебный мини-тест для отладки подсчёта внимательности: точность, попадания, пропуски и ложные срабатывания.",
+    "duration_minutes": 5,
+    "instructions": "Это отладочный тест. Верные ответы указаны в скобках. Чтобы проверить пропуск и ложное срабатывание, ответьте неверно на один вопрос с отличием и на один без отличия.",
+    "presentation": {
+      "allow_back": false,
+      "capture_question_time": true,
+      "mode": "one_question"
+    },
+    "scoring_type": "points",
+    "sections": [
+      {
+        "content_blocks": [],
+        "description": "Найдите точное совпадение.",
+        "key": "at_section_match",
+        "questions": [
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_match_1",
+            "required": true,
+            "text": "[Внимательность · поиск совпадения] Образец: K7M-48291-QP\nВыберите строку, которая полностью совпадает с образцом. (верно: K7M-48291-QP)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_match_1_a",
+                "points": 1,
+                "text": "K7M-48291-QP"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_1_b",
+                "points": 0,
+                "text": "K7M-42891-QP"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_1_c",
+                "points": 0,
+                "text": "K7N-48291-QP"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_1_d",
+                "points": 0,
+                "text": "K7M-48291-PQ"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": true,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_match_2",
+            "required": true,
+            "text": "[Внимательность · поиск совпадения] Образец: ZX-0047-BR\nВыберите строку, которая полностью совпадает с образцом. (верно: ZX-0047-BR)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_match_2_a",
+                "points": 1,
+                "text": "ZX-0047-BR"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_2_b",
+                "points": 0,
+                "text": "ZX-0074-BR"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_2_c",
+                "points": 0,
+                "text": "XZ-0047-BR"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_match_2_d",
+                "points": 0,
+                "text": "ZX-0047-RB"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": true,
+            "type": "single_choice"
+          }
+        ],
+        "title": "Поиск совпадений"
+      },
+      {
+        "content_blocks": [],
+        "description": "Определите, есть ли отличие от образца.",
+        "key": "at_section_signal",
+        "questions": [
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_signal_1",
+            "required": true,
+            "text": "[Внимательность · сигнал есть] Образец: 4815-1623-42\nПроверка: 4815-1632-42\nЕсть ли отличие? (верно: есть)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_signal_1_yes",
+                "points": 1,
+                "text": "Есть отличие"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_signal_1_no",
+                "points": 0,
+                "text": "Отличий нет"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_signal_2",
+            "required": true,
+            "text": "[Внимательность · сигнал нет] Образец: AB-7730-KL\nПроверка: AB-7730-KL\nЕсть ли отличие? (верно: нет)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_signal_2_yes",
+                "points": 0,
+                "text": "Есть отличие"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_signal_2_no",
+                "points": 1,
+                "text": "Отличий нет"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_signal_3",
+            "required": true,
+            "text": "[Внимательность · сигнал есть] Образец: MNO-5512\nПроверка: MN0-5512\nЕсть ли отличие? (верно: есть)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_signal_3_yes",
+                "points": 1,
+                "text": "Есть отличие"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_signal_3_no",
+                "points": 0,
+                "text": "Отличий нет"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "at_signal_4",
+            "required": true,
+            "text": "[Внимательность · сигнал нет] Образец: QW-9087-TY\nПроверка: QW-9087-TY\nЕсть ли отличие? (верно: нет)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "at_signal_4_yes",
+                "points": 0,
+                "text": "Есть отличие"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "at_signal_4_no",
+                "points": 1,
+                "text": "Отличий нет"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          }
+        ],
+        "title": "Поиск отличий"
+      }
+    ],
+    "title": "Отладка: внимательность"
+  }
+}

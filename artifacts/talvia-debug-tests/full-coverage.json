@@ -1,0 +1,1180 @@
+{
+  "schema_version": "talvia.test.v2",
+  "scoring": {
+    "assessment_domain": "mixed",
+    "composites": [
+      {
+        "aggregation": "weighted_mean",
+        "inputs": [
+          {
+            "score_key": "work_organization",
+            "source": "scale",
+            "value": "normalized_score",
+            "weight": 1
+          },
+          {
+            "score_key": "work_collaboration",
+            "source": "scale",
+            "value": "normalized_score",
+            "weight": 1
+          }
+        ],
+        "interpretation_key": null,
+        "key": "profile_balance",
+        "missing_policy": "renormalize",
+        "output_range": {
+          "max": 100,
+          "min": 0
+        },
+        "title": "Баланс профиля (составной показатель шкал)"
+      },
+      {
+        "aggregation": "weighted_mean",
+        "inputs": [
+          {
+            "score_key": "criterion_total",
+            "source": "criterion",
+            "value": "normalized_score",
+            "weight": 2
+          },
+          {
+            "score_key": "sjt_total",
+            "source": "criterion",
+            "value": "normalized_score",
+            "weight": 1
+          },
+          {
+            "score_key": "profile_balance",
+            "source": "composite",
+            "value": "raw_score",
+            "weight": 1
+          }
+        ],
+        "interpretation_key": null,
+        "key": "overall_debug",
+        "min_required_inputs": 2,
+        "missing_policy": "renormalize",
+        "output_range": {
+          "max": 100,
+          "min": 0
+        },
+        "title": "Итог отладочного теста"
+      }
+    ],
+    "dimensions": [
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "work_organization",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 1,
+        "theoretical_max": 10,
+        "theoretical_min": 2,
+        "title": "Организованность (шкала)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "work_collaboration",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 2,
+        "theoretical_max": 10,
+        "theoretical_min": 2,
+        "title": "Сотрудничество (шкала)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "work_initiative",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 3,
+        "theoretical_max": 2,
+        "theoretical_min": -2,
+        "title": "Инициативность (ситуации)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "work_result_orientation",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 4,
+        "theoretical_max": 2,
+        "theoretical_min": -2,
+        "title": "Ориентация на результат (ситуации)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "motivation_growth",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 5,
+        "theoretical_max": 3,
+        "theoretical_min": -3,
+        "title": "Развитие (вынужденный выбор)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "motivation_team",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 6,
+        "theoretical_max": 3,
+        "theoretical_min": -3,
+        "title": "Команда (вынужденный выбор)"
+      },
+      {
+        "aggregation": "sum",
+        "description": null,
+        "interpretation_key": null,
+        "key": "motivation_stability",
+        "min_answered_items": null,
+        "min_answered_ratio": 1,
+        "missing_policy": "insufficient",
+        "order": 7,
+        "theoretical_max": 3,
+        "theoretical_min": -3,
+        "title": "Стабильность (вынужденный выбор)"
+      }
+    ],
+    "items": [
+      {
+        "competency_bindings": [
+          {
+            "competency_key": "logical_reasoning",
+            "weight": 1
+          }
+        ],
+        "max_points": 2,
+        "min_points": 0,
+        "question_key": "fc_single",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 2,
+        "min_points": 0,
+        "question_key": "fc_multi_exact",
+        "scoring_model": "criterion",
+        "strategy": "multiple_choice_v1"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 3,
+        "min_points": 0,
+        "question_key": "fc_multi_partial",
+        "scoring_model": "criterion",
+        "strategy": "multiple_choice_v1"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 5,
+        "min_points": -2,
+        "question_key": "fc_multi_points",
+        "scoring_model": "criterion",
+        "strategy": "multiple_choice_v1"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 3,
+        "min_points": 0,
+        "question_key": "fc_order_pairwise",
+        "scoring_model": "criterion",
+        "strategy": "ordering"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 2,
+        "min_points": 0,
+        "question_key": "fc_order_exact",
+        "scoring_model": "criterion",
+        "strategy": "ordering"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 3,
+        "min_points": 0,
+        "question_key": "fc_match_pairs",
+        "scoring_model": "criterion",
+        "strategy": "matching"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 2,
+        "min_points": 0,
+        "question_key": "fc_match_exact",
+        "scoring_model": "criterion",
+        "strategy": "matching"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 4,
+        "min_points": 0,
+        "question_key": "fc_scale_points",
+        "scoring_model": "criterion",
+        "strategy": "scale_value"
+      },
+      {
+        "dimension_effects": [
+          {
+            "dimension_key": "work_organization",
+            "item_weight": 1,
+            "reverse_scored": false
+          }
+        ],
+        "question_key": "fc_scale_org_1",
+        "response_max": 5,
+        "response_min": 1,
+        "scoring_model": "scale"
+      },
+      {
+        "dimension_effects": [
+          {
+            "dimension_key": "work_organization",
+            "item_weight": 1,
+            "reverse_scored": true
+          }
+        ],
+        "question_key": "fc_scale_org_2",
+        "response_max": 5,
+        "response_min": 1,
+        "scoring_model": "scale"
+      },
+      {
+        "dimension_effects": [
+          {
+            "dimension_key": "work_collaboration",
+            "item_weight": 1,
+            "reverse_scored": false
+          }
+        ],
+        "question_key": "fc_scale_team_1",
+        "response_max": 5,
+        "response_min": 1,
+        "scoring_model": "scale"
+      },
+      {
+        "dimension_effects": [
+          {
+            "dimension_key": "work_collaboration",
+            "item_weight": 1,
+            "reverse_scored": true
+          }
+        ],
+        "question_key": "fc_scale_team_2",
+        "response_max": 5,
+        "response_min": 1,
+        "scoring_model": "scale"
+      },
+      {
+        "max_points": 3,
+        "min_points": 0,
+        "options": [
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": 1
+              },
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_1_a",
+            "points": 3
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_1_b",
+            "points": 2
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_1_c",
+            "points": 1
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": -1
+              },
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": -1
+              }
+            ],
+            "option_key": "fc_sjt_1_d",
+            "points": 0
+          }
+        ],
+        "question_key": "fc_sjt_1",
+        "scoring_model": "sjt"
+      },
+      {
+        "max_points": 3,
+        "min_points": 0,
+        "options": [
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": 1
+              },
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_2_a",
+            "points": 3
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_2_b",
+            "points": 2
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": 1
+              }
+            ],
+            "option_key": "fc_sjt_2_c",
+            "points": 1
+          },
+          {
+            "dimension_effects": [
+              {
+                "dimension_key": "work_initiative",
+                "effect": -1
+              },
+              {
+                "dimension_key": "work_result_orientation",
+                "effect": -1
+              }
+            ],
+            "option_key": "fc_sjt_2_d",
+            "points": 0
+          }
+        ],
+        "question_key": "fc_sjt_2",
+        "scoring_model": "sjt"
+      },
+      {
+        "centering": "none",
+        "method": "ipsative",
+        "question_key": "fc_forced_1",
+        "role_weights": {
+          "least": -1,
+          "most": 1
+        },
+        "scoring_model": "forced_choice",
+        "statements": [
+          {
+            "dimension_key": "motivation_growth",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_1_growth"
+          },
+          {
+            "dimension_key": "motivation_team",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_1_team"
+          },
+          {
+            "dimension_key": "motivation_stability",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_1_stability"
+          }
+        ]
+      },
+      {
+        "centering": "none",
+        "method": "ipsative",
+        "question_key": "fc_forced_2",
+        "role_weights": {
+          "least": -1,
+          "most": 1
+        },
+        "scoring_model": "forced_choice",
+        "statements": [
+          {
+            "dimension_key": "motivation_growth",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_2_growth"
+          },
+          {
+            "dimension_key": "motivation_team",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_2_team"
+          },
+          {
+            "dimension_key": "motivation_stability",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_2_stability"
+          }
+        ]
+      },
+      {
+        "centering": "none",
+        "method": "ipsative",
+        "question_key": "fc_forced_3",
+        "role_weights": {
+          "least": -1,
+          "most": 1
+        },
+        "scoring_model": "forced_choice",
+        "statements": [
+          {
+            "dimension_key": "motivation_growth",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_3_growth"
+          },
+          {
+            "dimension_key": "motivation_team",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_3_team"
+          },
+          {
+            "dimension_key": "motivation_stability",
+            "keyed_direction": 1,
+            "option_key": "fc_forced_3_stability"
+          }
+        ]
+      }
+    ],
+    "learning_scoring": null,
+    "norm_assignments": [],
+    "overall_score": {
+      "source_key": "overall_debug",
+      "source_type": "composite"
+    },
+    "result_shape": "hybrid",
+    "scoring_version": "2.0",
+    "thresholds": [
+      {
+        "code": "low",
+        "label": "Низкий",
+        "max": 39.99,
+        "min": 0
+      },
+      {
+        "code": "medium",
+        "label": "Средний",
+        "max": 69.99,
+        "min": 40
+      },
+      {
+        "code": "high",
+        "label": "Высокий",
+        "max": 100,
+        "min": 70
+      }
+    ]
+  },
+  "test": {
+    "category": "general_potential",
+    "description": "Служебный тест для отладки платформы. Содержит все типы вопросов и все модели подсчёта, кроме обучаемости и внимательности.",
+    "duration_minutes": 30,
+    "instructions": "Это отладочный тест. В начале каждого вопроса в квадратных скобках указано, какую возможность он проверяет. Правильные ответы указаны в подсказках, чтобы результат было легко сверить.",
+    "presentation": {
+      "allow_back": true,
+      "capture_question_time": true,
+      "mode": "section"
+    },
+    "scoring_type": "mixed",
+    "sections": [
+      {
+        "content_blocks": [
+          {
+            "description": "Вопросы этого раздела дают баллы. Они идут в criterion_total и в итоговый составной показатель.",
+            "key": "fc_block_points",
+            "position_index": 0,
+            "title": "Информационный блок: раздел с баллами"
+          }
+        ],
+        "description": "Объективные вопросы с правильными ответами.",
+        "key": "fc_section_points",
+        "questions": [
+          {
+            "competency_key": "logical_reasoning",
+            "description": null,
+            "difficulty": "easy",
+            "key": "fc_single",
+            "required": true,
+            "text": "[Один ответ · 2 балла · перемешивание вариантов] Сколько будет 7 × 8? (верно: 56)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_single_a",
+                "points": 0,
+                "text": "54"
+              },
+              {
+                "competency_effects": {},
+                "explanation": "7 × 8 = 56.",
+                "is_correct": true,
+                "key": "fc_single_b",
+                "points": 2,
+                "text": "56"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_single_c",
+                "points": 0,
+                "text": "58"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_single_d",
+                "points": 1,
+                "text": "64"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": true,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "logical_reasoning",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_multi_exact",
+            "required": true,
+            "text": "[Несколько ответов · точное совпадение · 2 балла] Выберите чётные числа. (верно: 4 и 10)",
+            "correct_feedback": null,
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_multi_exact_a",
+                "points": 0,
+                "text": "4"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_multi_exact_b",
+                "points": 0,
+                "text": "7"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_multi_exact_c",
+                "points": 0,
+                "text": "10"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_multi_exact_d",
+                "points": 0,
+                "text": "13"
+              }
+            ],
+            "remediation_question_key": null,
+            "scoring": {
+              "max_points": 2,
+              "min_points": 0,
+              "mode": "exact_match"
+            },
+            "selection": {
+              "max": 4,
+              "min": 1
+            },
+            "shuffle_options": false,
+            "type": "multiple_choice"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_multi_partial",
+            "required": true,
+            "text": "[Несколько ответов · частичный балл со штрафом · 3 балла] Выберите столицы. (верно: Астана, Париж; за каждый неверный −1)",
+            "correct_feedback": null,
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_multi_partial_a",
+                "points": 0,
+                "text": "Астана"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_multi_partial_b",
+                "points": 0,
+                "text": "Алматы"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_multi_partial_c",
+                "points": 0,
+                "text": "Париж"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_multi_partial_d",
+                "points": 0,
+                "text": "Милан"
+              }
+            ],
+            "remediation_question_key": null,
+            "scoring": {
+              "correct_option_points": 1.5,
+              "incorrect_option_penalty": 1,
+              "max_points": 3,
+              "min_points": 0,
+              "mode": "partial_credit",
+              "penalty_mode": "subtract"
+            },
+            "selection": {
+              "max": 4,
+              "min": 1
+            },
+            "shuffle_options": false,
+            "type": "multiple_choice"
+          },
+          {
+            "competency_key": "work_behavior",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_multi_points",
+            "required": false,
+            "text": "[Несколько ответов · баллы за варианты, порог 4 · необязательный] Что важно перед выпуском релиза? (лучше всего: тесты + план отката = 5)",
+            "correct_feedback": null,
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": null,
+                "key": "fc_multi_points_a",
+                "points": 3,
+                "text": "Прогнать тесты"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": null,
+                "key": "fc_multi_points_b",
+                "points": 2,
+                "text": "Подготовить план отката"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": null,
+                "key": "fc_multi_points_c",
+                "points": -2,
+                "text": "Выпустить в пятницу вечером"
+              }
+            ],
+            "remediation_question_key": null,
+            "scoring": {
+              "correctness_threshold": 4,
+              "max_points": 5,
+              "min_points": -2,
+              "mode": "option_points"
+            },
+            "selection": {
+              "max": 3,
+              "min": 0
+            },
+            "shuffle_options": false,
+            "type": "multiple_choice"
+          },
+          {
+            "competency_key": "logical_reasoning",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_order_pairwise",
+            "required": true,
+            "text": "[Сортировка · попарный балл · 3 балла] Расположите числа по возрастанию. (верно: 1, 5, 9)",
+            "items": [
+              {
+                "key": "fc_order_pairwise_1",
+                "text": "1"
+              },
+              {
+                "key": "fc_order_pairwise_5",
+                "text": "5"
+              },
+              {
+                "key": "fc_order_pairwise_9",
+                "text": "9"
+              }
+            ],
+            "ordering": {
+              "scoring_mode": "pairwise"
+            },
+            "points": 3,
+            "type": "ordering"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_order_exact",
+            "required": true,
+            "text": "[Сортировка · только точный порядок · 2 балла] Расположите дни недели по порядку. (верно: понедельник, вторник, среда)",
+            "items": [
+              {
+                "key": "fc_order_exact_mon",
+                "text": "Понедельник"
+              },
+              {
+                "key": "fc_order_exact_tue",
+                "text": "Вторник"
+              },
+              {
+                "key": "fc_order_exact_wed",
+                "text": "Среда"
+              }
+            ],
+            "ordering": {
+              "scoring_mode": "exact"
+            },
+            "points": 2,
+            "type": "ordering"
+          },
+          {
+            "competency_key": "attention_to_detail",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_match_pairs",
+            "required": true,
+            "text": "[Сопоставление · балл за каждую пару · 3 балла] Сопоставьте страну и столицу.",
+            "matching": {
+              "scoring_mode": "per_pair"
+            },
+            "pairs": [
+              {
+                "key": "fc_match_pairs_kz",
+                "left": "Казахстан",
+                "right": "Астана"
+              },
+              {
+                "key": "fc_match_pairs_fr",
+                "left": "Франция",
+                "right": "Париж"
+              },
+              {
+                "key": "fc_match_pairs_jp",
+                "left": "Япония",
+                "right": "Токио"
+              }
+            ],
+            "points": 3,
+            "type": "matching"
+          },
+          {
+            "competency_key": "logical_reasoning",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_match_exact",
+            "required": true,
+            "text": "[Сопоставление · только всё верно · 2 балла] Сопоставьте число и слово.",
+            "matching": {
+              "scoring_mode": "exact"
+            },
+            "pairs": [
+              {
+                "key": "fc_match_exact_1",
+                "left": "1",
+                "right": "Один"
+              },
+              {
+                "key": "fc_match_exact_2",
+                "left": "2",
+                "right": "Два"
+              }
+            ],
+            "points": 2,
+            "type": "matching"
+          },
+          {
+            "competency_key": "communication",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_scale_points",
+            "required": true,
+            "text": "[Шкала как баллы · 1–5 → до 4 баллов] Насколько уверенно вы работаете с таблицами?",
+            "scale": {
+              "max": 5,
+              "min": 1
+            },
+            "type": "scale"
+          }
+        ],
+        "title": "Раздел 1. Вопросы с баллами"
+      },
+      {
+        "content_blocks": [],
+        "description": "Шкалы профиля: ответы складываются в показатели, правильных ответов нет. Вторые вопросы каждой шкалы обратные.",
+        "key": "fc_section_scales",
+        "questions": [
+          {
+            "competency_key": "work_organization",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_scale_org_1",
+            "required": true,
+            "text": "[Шкала профиля · Организованность] Я заранее планирую свой рабочий день.",
+            "scale": {
+              "max": 5,
+              "min": 1
+            },
+            "type": "scale"
+          },
+          {
+            "competency_key": "work_organization",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_scale_org_2",
+            "required": true,
+            "text": "[Шкала профиля · Организованность · обратный вопрос] Я часто откладываю дела на последний момент.",
+            "scale": {
+              "max": 5,
+              "min": 1
+            },
+            "type": "scale"
+          },
+          {
+            "competency_key": "work_collaboration",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_scale_team_1",
+            "required": true,
+            "text": "[Шкала профиля · Сотрудничество] Мне нравится решать задачи вместе с коллегами.",
+            "scale": {
+              "max": 5,
+              "min": 1
+            },
+            "type": "scale"
+          },
+          {
+            "competency_key": "work_collaboration",
+            "description": null,
+            "difficulty": null,
+            "key": "fc_scale_team_2",
+            "required": true,
+            "text": "[Шкала профиля · Сотрудничество · обратный вопрос] Я предпочитаю не делиться информацией с командой.",
+            "scale": {
+              "max": 5,
+              "min": 1
+            },
+            "type": "scale"
+          }
+        ],
+        "title": "Раздел 2. Шкалы профиля"
+      },
+      {
+        "content_blocks": [],
+        "description": "Ситуационные задачи: каждый вариант даёт баллы (sjt_total) и влияет на две шкалы.",
+        "key": "fc_section_sjt",
+        "questions": [
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "key": "fc_sjt_1",
+            "required": true,
+            "text": "[Ситуационная задача 1] Клиент жалуется на задержку заказа. Что вы сделаете? (лучший: A = 3 балла)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_sjt_1_a",
+                "points": 3,
+                "text": "A. Разберусь в причине, предложу решение и сам доведу его до результата"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_1_b",
+                "points": 2,
+                "text": "B. Сосредоточусь на результате и попрошу помощи у руководителя"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_1_c",
+                "points": 1,
+                "text": "C. Предложу идею, но решение оставлю другим"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_1_d",
+                "points": 0,
+                "text": "D. Подожду, пока ситуация решится сама"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "key": "fc_sjt_2",
+            "required": true,
+            "text": "[Ситуационная задача 2] Коллега не успевает к сроку, и это задерживает ваш проект. Ваши действия? (лучший: A = 3 балла)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "fc_sjt_2_a",
+                "points": 3,
+                "text": "A. Разберусь в причине, предложу решение и сам доведу его до результата"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_2_b",
+                "points": 2,
+                "text": "B. Сосредоточусь на результате и попрошу помощи у руководителя"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_2_c",
+                "points": 1,
+                "text": "C. Предложу идею, но решение оставлю другим"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "fc_sjt_2_d",
+                "points": 0,
+                "text": "D. Подожду, пока ситуация решится сама"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          }
+        ],
+        "title": "Раздел 3. Ситуационные задачи"
+      },
+      {
+        "content_blocks": [],
+        "description": "Вынужденный выбор: в каждом блоке выберите одно утверждение «больше всего про меня» и одно «меньше всего».",
+        "key": "fc_section_forced",
+        "questions": [
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "forced_choice": {
+              "mode": "most_least"
+            },
+            "key": "fc_forced_1",
+            "options": [
+              {
+                "competency_effects": {
+                  "motivation_growth": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_1_growth",
+                "text": "Мне важно постоянно учиться новому."
+              },
+              {
+                "competency_effects": {
+                  "motivation_team": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_1_team",
+                "text": "Мне важно работать в дружной команде."
+              },
+              {
+                "competency_effects": {
+                  "motivation_stability": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_1_stability",
+                "text": "Мне важна предсказуемость в работе."
+              }
+            ],
+            "required": true,
+            "text": "[Вынужденный выбор · блок 1] Выберите, что больше всего и меньше всего про вас.",
+            "type": "forced_choice"
+          },
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "forced_choice": {
+              "mode": "most_least"
+            },
+            "key": "fc_forced_2",
+            "options": [
+              {
+                "competency_effects": {
+                  "motivation_growth": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_2_growth",
+                "text": "Я выбираю задачи, на которых могу вырасти."
+              },
+              {
+                "competency_effects": {
+                  "motivation_team": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_2_team",
+                "text": "Я ценю поддержку коллег."
+              },
+              {
+                "competency_effects": {
+                  "motivation_stability": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_2_stability",
+                "text": "Я ценю стабильный график."
+              }
+            ],
+            "required": true,
+            "text": "[Вынужденный выбор · блок 2] Выберите, что больше всего и меньше всего про вас.",
+            "type": "forced_choice"
+          },
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "forced_choice": {
+              "mode": "most_least"
+            },
+            "key": "fc_forced_3",
+            "options": [
+              {
+                "competency_effects": {
+                  "motivation_growth": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_3_growth",
+                "text": "Мне интересно осваивать новые инструменты."
+              },
+              {
+                "competency_effects": {
+                  "motivation_team": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_3_team",
+                "text": "Мне нравится достигать целей вместе с другими."
+              },
+              {
+                "competency_effects": {
+                  "motivation_stability": 1
+                },
+                "explanation": null,
+                "key": "fc_forced_3_stability",
+                "text": "Мне спокойнее, когда правила понятны заранее."
+              }
+            ],
+            "required": true,
+            "text": "[Вынужденный выбор · блок 3] Выберите, что больше всего и меньше всего про вас.",
+            "type": "forced_choice"
+          }
+        ],
+        "title": "Раздел 4. Вынужденный выбор"
+      },
+      {
+        "content_blocks": [],
+        "description": "Открытый ответ не оценивается автоматически: результат уходит на ручную проверку.",
+        "key": "fc_section_open",
+        "questions": [
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "key": "fc_open_required",
+            "required": true,
+            "text": "[Открытый ответ · обязательный] Опишите в двух-трёх предложениях свой самый удачный рабочий проект.",
+            "type": "open_text"
+          },
+          {
+            "competency_key": null,
+            "description": null,
+            "difficulty": null,
+            "key": "fc_open_optional",
+            "required": false,
+            "text": "[Открытый ответ · необязательный] Что ещё вы хотели бы рассказать о себе?",
+            "type": "open_text"
+          }
+        ],
+        "title": "Раздел 5. Открытые ответы"
+      }
+    ],
+    "title": "Отладка: все возможности"
+  }
+}

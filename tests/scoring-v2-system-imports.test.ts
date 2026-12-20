@@ -77,10 +77,94 @@ const publicationValidation = load<typeof import("../lib/tests/publication-valid
 );
 
 const importsRoot = new URL("../artifacts/talvia-scoring-v2-imports/", import.meta.url);
+const debugImportsRoot = new URL("../artifacts/talvia-debug-tests/", import.meta.url);
 
-function parseImport(fileName: string) {
+function parseImport(fileName: string, root = importsRoot) {
   return importParserV2.parseTalviaTestImportV2(
-    readFileSync(new URL(fileName, importsRoot), "utf8"),
+    readFileSync(new URL(fileName, root), "utf8"),
+  );
+}
+
+function assertPublishable(
+  document: ReturnType<typeof parseImport>,
+  fileName: string,
+) {
+  const definitionDocument = importParserV2.buildScoringDefinitionFromImportV2(document);
+  const items = importParserV2.buildScoringItemsFromImportV2(document);
+  const itemByKey = new Map(items.map((item) => [item.id, item]));
+  const sections = document.test.sections.map((section) => ({
+    questions: section.questions.map((question) => {
+      const item = itemByKey.get(question.key);
+      // Mirrors how the import RPC stores options and settings per question type.
+      type ImportedOption = {
+        competency_effects?: Record<string, number>;
+        is_correct?: boolean | null;
+        key: string;
+        match_text?: string;
+        points?: number;
+        text: string;
+      };
+      const options: ImportedOption[] = question.type === "ordering"
+        ? question.items.map((entry) => ({ key: entry.key, text: entry.text }))
+        : question.type === "matching"
+          ? question.pairs.map((pair) => ({ key: pair.key, match_text: pair.right, text: pair.left }))
+          : "options" in question ? question.options : [];
+      const typeSettings = question.type === "multiple_choice"
+        ? {
+            correctOptionPoints: question.scoring.mode === "partial_credit" ? question.scoring.correct_option_points : 0,
+            correctnessThreshold: question.scoring.mode === "option_points" ? question.scoring.correctness_threshold : undefined,
+            incorrectOptionPenalty: question.scoring.mode === "partial_credit" ? question.scoring.incorrect_option_penalty : 0,
+            maxSelections: question.selection.max,
+            minPoints: question.scoring.min_points,
+            minSelections: question.selection.min,
+            multipleChoiceScoringVersion: 1,
+            penaltyMode: question.scoring.mode === "partial_credit" ? question.scoring.penalty_mode : "none",
+            scoringMode: question.scoring.mode,
+          }
+        : question.type === "ordering"
+          ? { orderingScoringMode: question.ordering.scoring_mode, structuredResponseVersion: 1 }
+          : question.type === "matching"
+            ? { matchingScoringMode: question.matching.scoring_mode, structuredResponseVersion: 1 }
+            : {};
+      return {
+        answer_options: options.map((option) => ({
+          competency_effect_json: option.competency_effects ?? {},
+          id: option.key,
+          is_correct: typeof option.is_correct === "boolean" ? option.is_correct : null,
+          match_text: option.match_text ?? null,
+          points: option.points ?? 0,
+          text: option.text,
+        })),
+        competency_key: question.competency_key,
+        id: question.key,
+        points: item?.scoringModel === "criterion" ? item.config.maxPoints : 0,
+        question_type: question.type,
+        scoring_config_json: item?.config,
+        scoring_model: item?.scoringModel ?? null,
+        settings_json: {
+          ...typeSettings,
+          incorrectFeedback:
+            "incorrect_feedback" in question
+              ? question.incorrect_feedback ?? undefined
+              : undefined,
+          remediationQuestionId:
+            "remediation_question_key" in question
+              ? question.remediation_question_key ?? undefined
+              : undefined,
+          required: question.required,
+        },
+      };
+    }),
+  }));
+  assert.equal(
+    publicationValidation.validateQuestionsForPublication(sections, {
+      assessment_domain: definitionDocument.assessmentDomain,
+      result_shape: definitionDocument.resultShape,
+      scoring_config_json: definitionDocument,
+      scoring_schema_version: "2.0",
+    }),
+    null,
+    fileName,
   );
 }
 
@@ -102,57 +186,38 @@ test("four generated imports pass publication validation", () => {
     "motivation.json",
     "work-behavior.json",
   ]) {
-    const document = parseImport(fileName);
-    const definitionDocument = importParserV2.buildScoringDefinitionFromImportV2(document);
-    const items = importParserV2.buildScoringItemsFromImportV2(document);
-    const itemByKey = new Map(items.map((item) => [item.id, item]));
-    const sections = document.test.sections.map((section) => ({
-      questions: section.questions.map((question) => {
-        const item = itemByKey.get(question.key);
-        const options = "options" in question ? question.options : [];
-        return {
-          answer_options: options.map((option) => ({
-            competency_effect_json: "competency_effects" in option ? option.competency_effects : {},
-            id: option.key,
-            is_correct:
-              "is_correct" in option && typeof option.is_correct === "boolean"
-                ? option.is_correct
-                : null,
-            match_text: null,
-            points: "points" in option && typeof option.points === "number" ? option.points : 0,
-            text: option.text,
-          })),
-          competency_key: question.competency_key,
-          id: question.key,
-          points: item?.scoringModel === "criterion" ? item.config.maxPoints : 0,
-          question_type: question.type,
-          scoring_config_json: item?.config,
-          scoring_model: item?.scoringModel ?? null,
-          settings_json: {
-            incorrectFeedback:
-              "incorrect_feedback" in question
-                ? question.incorrect_feedback ?? undefined
-                : undefined,
-            remediationQuestionId:
-              "remediation_question_key" in question
-                ? question.remediation_question_key ?? undefined
-                : undefined,
-            required: question.required,
-          },
-        };
-      }),
-    }));
-    assert.equal(
-      publicationValidation.validateQuestionsForPublication(sections, {
-        assessment_domain: definitionDocument.assessmentDomain,
-        result_shape: definitionDocument.resultShape,
-        scoring_config_json: definitionDocument,
-        scoring_schema_version: "2.0",
-      }),
-      null,
-      fileName,
-    );
+    assertPublishable(parseImport(fileName), fileName);
   }
+});
+
+test("debug-test imports parse, publish and cover every question type and scoring model", () => {
+  const files = ["full-coverage.json", "learning.json", "attention.json"];
+  const documents = files.map((fileName) => {
+    const document = parseImport(fileName, debugImportsRoot);
+    assertPublishable(document, fileName);
+    return document;
+  });
+  const [full, learning, attention] = documents;
+  const questionTypes = new Set(
+    full.test.sections.flatMap((section) => section.questions.map((question) => question.type)),
+  );
+  assert.deepEqual(
+    [...questionTypes].sort(),
+    ["forced_choice", "matching", "multiple_choice", "open_text", "ordering", "scale", "single_choice"],
+  );
+  assert.deepEqual(
+    [...new Set(full.scoring.items.map((item) => item.scoring_model))].sort(),
+    ["criterion", "forced_choice", "scale", "sjt"],
+  );
+  assert.equal(full.scoring.result_shape, "hybrid");
+  assert.equal(full.scoring.overall_score?.source_type, "composite");
+  assert.equal(learning.scoring.overall_score?.source_key, "learning_final");
+  assert.equal(attention.scoring.overall_score?.source_key, "attention_accuracy");
+  assert.ok(
+    attention.scoring.items.some(
+      (item) => item.scoring_model === "criterion" && item.signal_classification?.target_present === false,
+    ),
+  );
 });
 
 test("learning and attention imports implement their dedicated score contracts", () => {

@@ -1,0 +1,341 @@
+{
+  "schema_version": "talvia.test.v2",
+  "scoring": {
+    "assessment_domain": "learning",
+    "composites": [],
+    "dimensions": [],
+    "items": [
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "ln_q1",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "ln_q1_retry",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "ln_q2",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "ln_q2_retry",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      },
+      {
+        "competency_bindings": [],
+        "max_points": 1,
+        "min_points": 0,
+        "question_key": "ln_q3",
+        "scoring_model": "criterion",
+        "strategy": "single_choice_points"
+      }
+    ],
+    "learning_scoring": {
+      "initial_weight": 0.8,
+      "recovery_weight": 0.2
+    },
+    "norm_assignments": [],
+    "overall_score": {
+      "source_key": "learning_final",
+      "source_type": "criterion"
+    },
+    "result_shape": "score",
+    "scoring_version": "2.0",
+    "thresholds": [
+      {
+        "code": "low",
+        "label": "Низкий",
+        "max": 39.99,
+        "min": 0
+      },
+      {
+        "code": "medium",
+        "label": "Средний",
+        "max": 69.99,
+        "min": 40
+      },
+      {
+        "code": "high",
+        "label": "Высокий",
+        "max": 100,
+        "min": 70
+      }
+    ]
+  },
+  "test": {
+    "category": "learning_ability",
+    "description": "Служебный мини-тест для отладки подсчёта обучаемости: первичный балл, подсказка после ошибки, повторный вопрос и итог.",
+    "duration_minutes": 10,
+    "instructions": "Это отладочный тест. Чтобы проверить ветку после ошибки, ответьте на вопросы 1 и 2 неверно: появится подсказка и повторный вопрос.",
+    "presentation": {
+      "allow_back": false,
+      "capture_question_time": true,
+      "mode": "one_question"
+    },
+    "scoring_type": "points",
+    "sections": [
+      {
+        "content_blocks": [
+          {
+            "description": "Правило кода: каждая буква заменяется следующей по алфавиту. А → Б, Б → В, К → Л.",
+            "key": "ln_block_rule",
+            "position_index": 0,
+            "title": "Правило для заданий"
+          }
+        ],
+        "description": "Задания на применение нового правила.",
+        "key": "ln_section",
+        "questions": [
+          {
+            "competency_key": "learning_ability",
+            "description": null,
+            "difficulty": null,
+            "key": "ln_q1",
+            "required": true,
+            "text": "[Обучаемость · исходный вопрос 1] Как закодировать слово «КОТ»? (верно: ЛПУ)",
+            "incorrect_feedback": "Каждая буква сдвигается на одну вперёд: К → Л, О → П, Т → У. Получается ЛПУ.",
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "ln_q1_a",
+                "points": 1,
+                "text": "ЛПУ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_b",
+                "points": 0,
+                "text": "ЙНС"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_c",
+                "points": 0,
+                "text": "КОТ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_d",
+                "points": 0,
+                "text": "ЛОТ"
+              }
+            ],
+            "remediation_question_key": "ln_q1_retry",
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "learning_ability",
+            "description": null,
+            "difficulty": null,
+            "key": "ln_q1_retry",
+            "required": true,
+            "text": "[Обучаемость · повторный вопрос 1] Как закодировать слово «ДОМ»? (верно: ЕПН)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "ln_q1_retry_a",
+                "points": 1,
+                "text": "ЕПН"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_retry_b",
+                "points": 0,
+                "text": "ГНЛ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_retry_c",
+                "points": 0,
+                "text": "ДОМ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q1_retry_d",
+                "points": 0,
+                "text": "ЕОМ"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "learning_ability",
+            "description": null,
+            "difficulty": null,
+            "key": "ln_q2",
+            "required": true,
+            "text": "[Обучаемость · исходный вопрос 2] Как закодировать слово «ЛЕС»? (верно: МЁТ)",
+            "incorrect_feedback": "Не забывайте про букву Ё: Е → Ё. Л → М, Е → Ё, С → Т. Получается МЁТ.",
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "ln_q2_a",
+                "points": 1,
+                "text": "МЁТ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_b",
+                "points": 0,
+                "text": "КДР"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_c",
+                "points": 0,
+                "text": "ЛЕС"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_d",
+                "points": 0,
+                "text": "МЕТ"
+              }
+            ],
+            "remediation_question_key": "ln_q2_retry",
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "learning_ability",
+            "description": null,
+            "difficulty": null,
+            "key": "ln_q2_retry",
+            "required": true,
+            "text": "[Обучаемость · повторный вопрос 2] Как закодировать слово «ВЕС»? (верно: ГЁТ)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "ln_q2_retry_a",
+                "points": 1,
+                "text": "ГЁТ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_retry_b",
+                "points": 0,
+                "text": "БДР"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_retry_c",
+                "points": 0,
+                "text": "ГЕТ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q2_retry_d",
+                "points": 0,
+                "text": "ВЕС"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          },
+          {
+            "competency_key": "learning_ability",
+            "description": null,
+            "difficulty": null,
+            "key": "ln_q3",
+            "required": true,
+            "text": "[Обучаемость · обычный вопрос] Как закодировать слово «САД»? (верно: ТБЕ)",
+            "incorrect_feedback": null,
+            "options": [
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": true,
+                "key": "ln_q3_a",
+                "points": 1,
+                "text": "ТБЕ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q3_b",
+                "points": 0,
+                "text": "РЯГ"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q3_c",
+                "points": 0,
+                "text": "САД"
+              },
+              {
+                "competency_effects": {},
+                "explanation": null,
+                "is_correct": false,
+                "key": "ln_q3_d",
+                "points": 0,
+                "text": "ТАД"
+              }
+            ],
+            "remediation_question_key": null,
+            "shuffle_options": false,
+            "type": "single_choice"
+          }
+        ],
+        "title": "Новое правило"
+      }
+    ],
+    "title": "Отладка: обучаемость"
+  }
+}
