@@ -25,7 +25,6 @@ type FinalizationConfig = {
   parentId: string;
   parentTable: "candidate_applications" | "employee_assessment_participants";
   score: () => Promise<unknown>;
-  sessionParentColumn: "application_id" | "participant_id";
   sessionTable: "test_sessions" | "employee_assessment_sessions";
   readiness?: "completion_v2";
 };
@@ -107,10 +106,9 @@ async function finalizeCompletedAssessment(
         .select("status")
         .eq("id", config.invitationId)
         .maybeSingle(),
-      admin
-        .from(config.sessionTable)
-        .select("status")
-        .eq(config.sessionParentColumn, config.parentId),
+      config.sessionTable === "test_sessions"
+        ? admin.from("test_sessions").select("status").eq("application_id", config.parentId)
+        : admin.from("employee_assessment_sessions").select("status").eq("participant_id", config.parentId),
     ]);
 
     if (invitationResult.error || sessionsResult.error || !invitationResult.data) {
@@ -221,7 +219,6 @@ export async function finalizeCompletedCandidateAssessment(input: {
       expectedRevision: input.job.expectedRevision,
       job: { jobId: input.job.jobId, workerId: input.job.workerId },
     } : undefined),
-    sessionParentColumn: "application_id",
     sessionTable: "test_sessions",
     readiness: input.readiness,
   });
@@ -243,7 +240,6 @@ export async function finalizeCompletedEmployeeAssessment(input: {
       expectedRevision: input.job.expectedRevision,
       job: { jobId: input.job.jobId, workerId: input.job.workerId },
     } : undefined),
-    sessionParentColumn: "participant_id",
     sessionTable: "employee_assessment_sessions",
     readiness: input.readiness,
   });

@@ -10,6 +10,7 @@ import { fetchAssessmentSection, firstQuestionIndex, sectionUrl } from "../lib/a
 import type { AssessmentSectionSnapshot, PublicFlowQuestion } from "../lib/assessment/section-contract.ts";
 import * as sectionSaveContract from "../lib/assessment/section-save-contract.ts";
 import * as sameOrigin from "../lib/assessment/same-origin.ts";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 const require = createRequire(import.meta.url);
 require("next/dist/server/node-environment-baseline");
@@ -191,7 +192,7 @@ test("section-save route validates before one scoped RPC", async () => {
       "@/lib/assessment/same-origin": sameOrigin,
       "@/lib/observability/performance-core": performanceCore,
       "@/lib/observability/server-performance": { measureServerOperation: (_name: string, task: () => unknown) => task() },
-      "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
+      "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
         calls.push(args); return { data: result, error };
       } }) },
     };

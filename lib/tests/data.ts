@@ -108,7 +108,7 @@ async function listTestTemplatesUninstrumented(companyId: string, params: ListPa
   const { data, error } = await page.apply((supabase.rpc("list_company_test_templates", { target_company_id: companyId }) as unknown as ListReadQuery)
     .select(TEST_TEMPLATE_LIST_SELECT), { search: "title", kind: "is_system", status: "status" });
   if (error) throw new Error("Unable to load test templates.");
-  return page.finish((data ?? []) as unknown as TestTemplateListRecord[], normalizeTestTemplateList);
+  return page.finish((data ?? []) as TestTemplateListRecord[], normalizeTestTemplateList);
 }
 
 export function listTestTemplates(companyId: string, params: ListParams = {}) {

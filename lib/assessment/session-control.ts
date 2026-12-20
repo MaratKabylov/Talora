@@ -9,6 +9,7 @@ import { getEmployeeAssessmentByToken } from "@/lib/employee-assessments/public-
 import { completeCandidateSessionAndGetPath } from "./completion";
 import { controlSessionLeaseV2 } from "./session-control-v2";
 import { getAssessmentByToken } from "./data";
+import { jsonArg } from "@/lib/supabase/rpc-args";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
 
@@ -187,12 +188,11 @@ async function loadCandidateSessionAccess(
     return null;
   }
 
-  const { data: sessionData, error: sessionError } = await admin
-    .from(sessionTable(type))
-    .select(
-      "id, test_version_id, status, started_at, deadline_at, active_client_id_hash, active_device_id_hash, lease_expires_at, last_heartbeat_at, test_versions(settings_json)",
-    )
-    .eq(invitationOwnerColumn, invitation.owner_id)
+  const sessionColumns =
+    "id, test_version_id, status, started_at, deadline_at, active_client_id_hash, active_device_id_hash, lease_expires_at, last_heartbeat_at, test_versions(settings_json)";
+  const { data: sessionData, error: sessionError } = await (type === "employee"
+    ? admin.from("employee_assessment_sessions").select(sessionColumns).eq("participant_id", invitation.owner_id)
+    : admin.from("test_sessions").select(sessionColumns).eq("application_id", invitation.owner_id))
     .eq("id", parsed.data.sessionId)
     .maybeSingle();
 
@@ -246,27 +246,23 @@ async function insertIntegrityEvent(
     questionId?: string | null;
   },
 ) {
-  const eventTable =
-    access.assessmentType === "employee"
-      ? "employee_assessment_session_events"
-      : "assessment_session_events";
-  const eventOwner =
-    access.assessmentType === "employee"
-      ? { participant_id: access.invitation.owner_id }
-      : { application_id: access.invitation.owner_id };
-  const { error } = await access.admin.from(eventTable).upsert(
-    {
-      ...eventOwner,
-      client_event_id: input.clientEventId,
-      client_occurred_at: input.clientOccurredAt ?? null,
-      company_id: access.invitation.company_id,
-      event_type: input.eventType,
-      metadata: input.metadata ?? {},
-      question_id: input.questionId ?? null,
-      session_id: access.session.id,
-    },
-    { ignoreDuplicates: true, onConflict: "session_id,client_event_id" },
-  );
+  const event = {
+    client_event_id: input.clientEventId,
+    client_occurred_at: input.clientOccurredAt ?? null,
+    company_id: access.invitation.company_id,
+    event_type: input.eventType,
+    metadata: jsonArg(input.metadata ?? {}),
+    question_id: input.questionId ?? null,
+    session_id: access.session.id,
+  };
+  const upsertOptions = { ignoreDuplicates: true, onConflict: "session_id,client_event_id" };
+  const { error } = await (access.assessmentType === "employee"
+    ? access.admin
+        .from("employee_assessment_session_events")
+        .upsert({ ...event, participant_id: access.invitation.owner_id }, upsertOptions)
+    : access.admin
+        .from("assessment_session_events")
+        .upsert({ ...event, application_id: access.invitation.owner_id }, upsertOptions));
 
   if (error) {
     throw new Error("Unable to record the assessment integrity event.");

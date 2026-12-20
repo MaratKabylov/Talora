@@ -10,6 +10,7 @@ import {
   canViewCandidatePii,
 } from "./constants";
 import { requirePlatformContext, type PlatformContext } from "./context";
+import { jsonArg } from "@/lib/supabase/rpc-args";
 
 type Relation<T> = T | T[] | null;
 
@@ -128,7 +129,7 @@ export async function recordPlatformAudit(
     actor_role: context.role,
     actor_user_id: context.user.id,
     company_id: companyId ?? null,
-    metadata_json: metadata,
+    metadata_json: jsonArg(metadata),
     reason: reason ?? null,
     target_id: targetId ?? null,
     target_type: targetType,
@@ -221,7 +222,7 @@ export async function listAdminCompanies(params: ListParams = {}) {
     throw new Error("Unable to load platform companies.");
   }
 
-  const companies = (data ?? []) as unknown as Array<{
+  const companies = (data ?? []) as Array<{
     bin_or_iin: string | null;
     candidate_applications: Array<{ count: number }>;
     company_users: Array<{ count: number }>;
@@ -324,7 +325,7 @@ export async function getAdminCompanyDetail(companyId: string) {
 
   await recordPlatformAudit(context, "view_company", "company", companyId, companyId);
 
-  const company = companyResult.data as unknown as {
+  const company = companyResult.data as {
     bin_or_iin: string | null;
     created_at: string;
     id: string;
@@ -365,7 +366,7 @@ export async function getAdminCompanyDetail(companyId: string) {
     },
     jobs: jobsResult.data ?? [],
     members: (membersResult.data ?? []) as unknown as AdminCompanyMember[],
-    notes: (notesResult.data ?? []) as unknown as AdminCompanyNote[],
+    notes: (notesResult.data ?? []) as AdminCompanyNote[],
     testAccess: {
       canCreateCustomTests:
         (testPermissionsResult.data as { can_create_custom_tests?: boolean } | null)
@@ -386,7 +387,7 @@ export async function listSystemCities() {
     throw new Error("Unable to load system cities.");
   }
 
-  return (data ?? []) as unknown as AdminSystemCity[];
+  return (data ?? []) as AdminSystemCity[];
 }
 
 export async function listAdminApplications(params: ListParams = {}) {
@@ -405,7 +406,7 @@ export async function listAdminApplications(params: ListParams = {}) {
   if (error) {
     throw new Error("Unable to load platform applications.");
   }
-  return page.finish((data ?? []) as unknown as AdminApplicationListItem[]);
+  return page.finish((data ?? []) as AdminApplicationListItem[]);
 }
 
 export async function getAdminApplicationDetail(applicationId: string, reason: AccessReason) {
@@ -451,7 +452,7 @@ export async function getAdminApplicationDetail(applicationId: string, reason: A
     return null;
   }
 
-  const application = applicationResult.data as unknown as {
+  const application = applicationResult.data as {
     candidates: Relation<{ city: string | null; email: string | null; full_name: string | null; phone: string | null }>;
     companies: Relation<{ id: string; name: string }>;
     company_id: string;
@@ -500,7 +501,7 @@ export async function listAdminUsers(params: ListParams = {}) {
   if (error) {
     throw new Error("Unable to load tenant users.");
   }
-  return page.finish((data ?? []) as unknown as AdminTenantUser[]);
+  return page.finish((data ?? []) as AdminTenantUser[]);
 }
 
 export async function listAssessmentMonitoring() {

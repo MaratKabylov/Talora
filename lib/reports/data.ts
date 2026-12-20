@@ -495,7 +495,7 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
     return null;
   }
 
-  const application = applicationData as unknown as ApplicationRecord;
+  const application = applicationData as ApplicationRecord;
   const candidate = related(application.candidates);
   const job = related(application.jobs);
   if (!candidate || !job) {
@@ -568,10 +568,10 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
     throw new Error("Unable to load candidate report results.");
   }
 
-  const sessions = (sessionsResult.data ?? []) as unknown as SessionRecord[];
+  const sessions = (sessionsResult.data ?? []) as SessionRecord[];
   const templateTitleByVersion = (version: VersionRecord | null) =>
     related(version?.test_templates ?? null)?.title ?? null;
-  const competencies = ((summaryResult.data ?? []) as unknown as SummaryRecord[])
+  const competencies = ((summaryResult.data ?? []) as SummaryRecord[])
     .map((summary) => {
       const legacyDimension = getLegacyAssessmentDimension(summary.competency_key);
       return {
@@ -652,7 +652,7 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
     });
     if (fallback) linkedLegacy.push(fallback);
   }
-  const summaryLegacy = ((summaryResult.data ?? []) as unknown as SummaryRecord[]).map((summary) => ({
+  const summaryLegacy = ((summaryResult.data ?? []) as SummaryRecord[]).map((summary) => ({
     interpretationDirection: summary.interpretation_direction,
     isBelowMinimum: summary.is_below_minimum,
     key: summary.competency_key,
@@ -787,7 +787,7 @@ async function getCandidateReportDetailsDataUninstrumented(
     throw new Error("Unable to load candidate report details.");
   }
 
-  const sessions = (sessionsResult.data ?? []) as unknown as SessionRecord[];
+  const sessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = sessions.map((session) => session.id);
   const { data: answersData, error: answersError } =
     sessionIds.length === 0
@@ -807,12 +807,12 @@ async function getCandidateReportDetailsDataUninstrumented(
   }
 
   const answersPage = finishReportDetailsPage(
-    (answersData ?? []) as unknown as AnswerRecord[],
+    (answersData ?? []) as AnswerRecord[],
     pages.answersPage,
     REPORT_ANSWERS_PAGE_SIZE,
   );
   const integrityEventsPage = finishReportDetailsPage(
-    (integrityEventsResult.data ?? []) as unknown as IntegrityEventRecord[],
+    (integrityEventsResult.data ?? []) as IntegrityEventRecord[],
     pages.eventsPage,
     REPORT_INTEGRITY_EVENTS_PAGE_SIZE,
   );

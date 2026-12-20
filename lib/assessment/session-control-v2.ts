@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { jsonArg, nullableArg } from "@/lib/supabase/rpc-args";
+import type { Json } from "@/types/database.types";
 import { ForcedChoiceAnswerValidationError } from "@/lib/forced-choice";
 import { MultipleChoiceAnswerValidationError } from "@/lib/answers/multiple-choice";
 
@@ -66,12 +68,14 @@ export async function controlSessionLeaseV2(
   };
   const { data, error } = operation === "autosave"
     ? await createAdminClient().rpc("save_assessment_answer_v2", {
-        ...identityArgs, p_question_id: payload.questionId, p_draft: payload.answer,
-        p_finalize: payload.finalize ?? false, p_time_spent_seconds: payload.timeSpentSeconds ?? null,
+        // The autosave payload is validated by the API route before it reaches here.
+        ...identityArgs, p_question_id: payload.questionId as string, p_draft: (payload.answer ?? null) as Json,
+        p_finalize: (payload.finalize ?? false) as boolean,
+        p_time_spent_seconds: nullableArg(payload.timeSpentSeconds as number | null | undefined),
       })
     : await createAdminClient().rpc("control_assessment_session_lease_v2", {
         ...identityArgs, p_operation: operation === "expire" ? "heartbeat" : operation,
-        p_payload: operation === "expire" ? {} : payload,
+        p_payload: jsonArg(operation === "expire" ? {} : payload),
       });
 
   // Never retry through V1 after a transport error: the RPC might have committed.

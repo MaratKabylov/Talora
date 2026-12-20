@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 import {
   finalizeCompletedCandidateAssessment,
@@ -101,7 +102,7 @@ export async function drainScoringJobs(input: {
 
     try {
       const { data: finishData, error: finishError } = await admin.rpc("finish_scoring_job", {
-        p_error_code: succeeded ? null : errorCode,
+        p_error_code: nullableArg(succeeded ? null : errorCode),
         p_job_id: job.jobId,
         p_success: succeeded,
         p_worker_id: workerId,

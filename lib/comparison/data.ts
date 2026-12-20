@@ -136,7 +136,7 @@ async function getJobComparisonDataUninstrumented(companyId: string, jobId: stri
     return null;
   }
 
-  const resultPage = page.finish((applicationsResult.data ?? []) as unknown as ApplicationRecord[]);
+  const resultPage = page.finish((applicationsResult.data ?? []) as ApplicationRecord[]);
   const applications = resultPage.items
     .map(normalizeApplication)
     .filter((application): application is ComparisonCandidate => application !== null);

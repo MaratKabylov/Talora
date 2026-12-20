@@ -8,6 +8,7 @@ import { requireCompanyContext } from "@/lib/auth/context";
 import { FIT_COMPETENCIES, type CompetencyKey } from "@/lib/jobs/constants";
 import { isAssessmentPackageAvailable } from "@/lib/jobs/package-access";
 import { createClient } from "@/lib/supabase/server";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 import {
   canManageEmployeeAssessments,
@@ -388,12 +389,12 @@ export async function inviteEmployeeToAssessmentAction(formData: FormData) {
     : null;
   const supabase = await createClient();
   const { error } = await supabase.rpc("invite_employee_to_assessment", {
-    employee_department: invitation.data.department,
+    employee_department: nullableArg(invitation.data.department),
     employee_email: invitation.data.email,
     employee_full_name: invitation.data.fullName,
-    employee_phone: invitation.data.phone,
-    employee_role_title: invitation.data.roleTitle,
-    invitation_expires_at: expiresAt,
+    employee_phone: nullableArg(invitation.data.phone),
+    employee_role_title: nullableArg(invitation.data.roleTitle),
+    invitation_expires_at: nullableArg(expiresAt),
     target_company_id: context.activeCompany.id,
     target_employee_assessment_id: invitation.data.employeeAssessmentId,
   });
@@ -476,12 +477,12 @@ export async function resendEmployeeAssessmentInvitationAction(formData: FormDat
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const { error } = await supabase.rpc("invite_employee_to_assessment", {
-    employee_department: employee.department,
+    employee_department: nullableArg(employee.department),
     employee_email: employee.email,
     employee_full_name: employee.full_name,
-    employee_phone: employee.phone,
-    employee_role_title: employee.role_title,
-    invitation_expires_at: expiresAt,
+    employee_phone: nullableArg(employee.phone),
+    employee_role_title: nullableArg(employee.role_title),
+    invitation_expires_at: nullableArg(expiresAt),
     target_company_id: context.activeCompany.id,
     target_employee_assessment_id: participant.employee_assessment_id,
   });

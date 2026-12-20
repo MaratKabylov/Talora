@@ -22,7 +22,8 @@
     "test:browser:navigation": "node scripts/assessment-navigation-browser.mjs",
     "test:browser:builder-import": "node scripts/builder-import-browser.mjs",
     "test:browser:builder-editor": "node scripts/builder-editor-browser.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:types": "node scripts/generate-db-types.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",

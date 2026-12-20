@@ -14,6 +14,7 @@ import * as shuffle from "../lib/answers/option-shuffle.ts";
 import * as structured from "../lib/structured-questions.ts";
 import type { AssessmentAvailability } from "../lib/assessment/data.ts";
 import type { EmployeeAssessmentAvailability } from "../lib/employee-assessments/public-data.ts";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 const id = (n: number) => `f6000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const token = "a".repeat(64);
@@ -45,7 +46,7 @@ function harness(result: unknown = minimalFixture(), fail = false) {
   const reader = load<typeof import("../lib/assessment/test-overview.ts")>("../lib/assessment/test-overview.ts", {
     "server-only": {}, zod: { z }, "@/lib/rich-text.server": richTextServer,
     "@/lib/tests/presentation-settings": presentation, "@/lib/observability/server-performance": measure,
-    "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
       calls.push(args); return { data: typeof result === "function" ? result() : result, error: fail ? { message: token } : null };
     } }) },
   });
@@ -111,7 +112,7 @@ async function readLegacyFromDatabase(db: PGlite, scope: "candidate" | "employee
     return query;
   } };
   const dependencies = {
-    "@/lib/supabase/admin": { createAdminClient: () => admin }, "@/lib/observability/server-performance": measure,
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => admin }, "@/lib/observability/server-performance": measure,
     "@/lib/rich-text.server": richTextServer, "@/lib/tests/presentation-settings": presentation,
     "@/lib/tests/content-blocks": contentBlocks, "@/lib/answers/option-shuffle": shuffle, "@/lib/structured-questions": structured,
   };

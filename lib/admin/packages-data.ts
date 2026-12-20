@@ -119,7 +119,7 @@ export async function listAdminSystemAssessmentPackages() {
     throw new Error("Unable to load system assessment packages.");
   }
 
-  return ((data ?? []) as unknown as AssessmentPackageListRecord[]).map(normalizeAssessmentPackageList);
+  return ((data ?? []) as AssessmentPackageListRecord[]).map(normalizeAssessmentPackageList);
 }
 
 export async function listAdminPublishedSystemTestVersionOptions(): Promise<
@@ -141,7 +141,7 @@ export async function listAdminPublishedSystemTestVersionOptions(): Promise<
     throw new Error("Unable to load published system test versions.");
   }
 
-  return ((data ?? []) as unknown as TemplateRecord[])
+  return ((data ?? []) as TemplateRecord[])
     .flatMap((template) =>
       (template.test_versions ?? [])
         .filter((version) => version.status === "published")
@@ -176,7 +176,7 @@ export async function getAdminSystemAssessmentPackage(packageId: string) {
 
   return data
     ? {
-        assessmentPackage: normalizePackage(data as unknown as PackageRecord),
+        assessmentPackage: normalizePackage(data as PackageRecord),
         availableVersions,
       }
     : null;

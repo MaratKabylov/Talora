@@ -32,3 +32,6 @@ pnpm-debug.log*
 .DS_Store
 
 .vercel
+
+# supabase cli
+supabase/.temp/

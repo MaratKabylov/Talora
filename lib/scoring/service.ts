@@ -58,6 +58,7 @@ import {
 import { mergeLegacyPresentationInputs } from "@/lib/assessment-results/legacy-inputs";
 import { materializeEmployeeDimensions } from "@/lib/assessment-results/materialized-dimensions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { jsonArg } from "@/lib/supabase/rpc-args";
 import { measureServerOperation } from "@/lib/observability/server-performance";
 
 type Relation<T> = T | T[] | null;
@@ -392,7 +393,7 @@ export async function scoreCompletedApplication(
     throw new Error("Unable to load application for scoring.");
   }
 
-  const application = applicationData as unknown as ApplicationRecord;
+  const application = applicationData as ApplicationRecord;
   const job = related(application.jobs);
   if (!job?.assessment_package_id) {
     throw new Error("Application job has no assessment package.");
@@ -415,7 +416,7 @@ export async function scoreCompletedApplication(
     throw new Error("Unable to load scoring configuration.");
   }
 
-  const allSessions = (sessionsResult.data ?? []) as unknown as CandidateSessionScoringRecord[];
+  const allSessions = (sessionsResult.data ?? []) as CandidateSessionScoringRecord[];
   const hasFrozenPackageConfiguration =
     allSessions.length > 0 &&
     allSessions.every(
@@ -474,8 +475,8 @@ export async function scoreCompletedApplication(
     throw new Error("Unable to load submitted answers for scoring.");
   }
 
-  const sections = (contentResult.data ?? []) as unknown as SectionRecord[];
-  const answers = (answersResult.data ?? []) as unknown as AnswerRecord[];
+  const sections = (contentResult.data ?? []) as SectionRecord[];
+  const answers = (answersResult.data ?? []) as AnswerRecord[];
   const questionsByVersion = new Map<string, QuestionRecord[]>();
   const answersBySession = new Map<string, AnswerRecord[]>();
 
@@ -570,7 +571,7 @@ export async function scoreCompletedApplication(
     }));
   });
 
-  const requirements = (requirementsResult.data ?? []) as unknown as RequirementRecord[];
+  const requirements = (requirementsResult.data ?? []) as RequirementRecord[];
   const requirementsByCompetency = new Map(
     requirements.map((requirement) => [requirement.competency_key, requirement]),
   );
@@ -802,7 +803,7 @@ export async function scoreCompletedApplication(
             p_worker_id: persistenceContext.job.workerId,
           })
         : admin.rpc("try_persist_scoring_snapshot", {
-            p_audit: persistenceContext?.audit ?? null,
+            p_audit: jsonArg(persistenceContext?.audit),
             p_expected_revision: expectedRevision,
             p_parent_id: application.id,
             p_scope: "candidate",
@@ -856,7 +857,7 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
     throw new Error("Unable to load employee assessment participant for scoring.");
   }
 
-  const participant = participantData as unknown as EmployeeParticipantScoringRecord;
+  const participant = participantData as EmployeeParticipantScoringRecord;
   const assessment = related(participant.employee_assessments);
   if (!assessment?.assessment_package_id) {
     throw new Error("Employee assessment has no assessment package.");
@@ -883,7 +884,7 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
     throw new Error("Unable to load employee scoring configuration.");
   }
 
-  const allSessions = (sessionsResult.data ?? []) as unknown as EmployeeSessionScoringRecord[];
+  const allSessions = (sessionsResult.data ?? []) as EmployeeSessionScoringRecord[];
   const hasFrozenPackageConfiguration =
     allSessions.length > 0 &&
     allSessions.every(
@@ -942,8 +943,8 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
     throw new Error("Unable to load submitted employee answers for scoring.");
   }
 
-  const sections = (contentResult.data ?? []) as unknown as SectionRecord[];
-  const answers = (answersResult.data ?? []) as unknown as AnswerRecord[];
+  const sections = (contentResult.data ?? []) as SectionRecord[];
+  const answers = (answersResult.data ?? []) as AnswerRecord[];
   const questionsByVersion = new Map<string, QuestionRecord[]>();
   const answersBySession = new Map<string, AnswerRecord[]>();
 
@@ -1038,7 +1039,7 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
     }));
   });
 
-  const requirements = (requirementsResult.data ?? []) as unknown as RequirementRecord[];
+  const requirements = (requirementsResult.data ?? []) as RequirementRecord[];
   const requirementsByCompetency = new Map(
     requirements.map((requirement) => [requirement.competency_key, requirement]),
   );
@@ -1272,7 +1273,7 @@ export async function scoreCompletedEmployeeAssessmentParticipant(
             p_worker_id: persistenceContext.job.workerId,
           })
         : admin.rpc("try_persist_scoring_snapshot", {
-            p_audit: persistenceContext?.audit ?? null,
+            p_audit: jsonArg(persistenceContext?.audit),
             p_expected_revision: expectedRevision,
             p_parent_id: participant.id,
             p_scope: "employee",
@@ -1545,9 +1546,9 @@ async function recordFailedRecalculationAudit(
       new_engine_version: SCORING_ENGINE_VERSION,
       new_revision: null,
       new_schema_version: SCORING_SCHEMA_VERSION,
-      previous_aggregate_json: input.snapshot.aggregate,
+      previous_aggregate_json: jsonArg(input.snapshot.aggregate),
       previous_engine_version: input.snapshot.engineVersion,
-      previous_result_json: input.snapshot.result,
+      previous_result_json: jsonArg(input.snapshot.result),
       previous_revision: input.snapshot.revision,
       previous_schema_version: input.snapshot.schemaVersion,
       reason: input.reason,

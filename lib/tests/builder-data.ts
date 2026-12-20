@@ -207,7 +207,7 @@ async function getTestBuilderDataUninstrumented(
   }
 
   return {
-    sections: normalizeBuilderSections((data ?? []) as unknown as SectionRecord[]),
+    sections: normalizeBuilderSections((data ?? []) as SectionRecord[]),
     template,
     version,
   };

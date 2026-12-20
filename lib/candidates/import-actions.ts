@@ -145,7 +145,7 @@ export async function previewCandidateImportAction(
     }
 
     const existingEmails = new Set(
-      ((existingApplications ?? []) as unknown as ExistingApplicationRecord[])
+      ((existingApplications ?? []) as ExistingApplicationRecord[])
         .map(relatedEmail)
         .filter((email): email is string => Boolean(email)),
     );

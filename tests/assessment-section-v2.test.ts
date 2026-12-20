@@ -14,6 +14,7 @@ import * as structured from "../lib/structured-questions.ts";
 import * as presentation from "../lib/tests/presentation-settings.ts";
 import * as contract from "../lib/assessment/section-contract.ts";
 import { reconcilePrefetchedSection } from "../lib/assessment/section-prefetch-contract.ts";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 const id = (n: number) => `f5000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const token = "a".repeat(64);
@@ -34,7 +35,7 @@ function readerHarness(result: unknown = null, fail = false) {
   const calls: unknown[][] = [];
   const reader = load<typeof import("../lib/assessment/section-data.ts")>("../lib/assessment/section-data.ts", {
     "server-only": {}, zod: { z }, "@/lib/rich-text.server": richTextServer,
-    "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
       calls.push(args); return { data: result, error: fail ? { message: `secret ${token}` } : null };
     } }) },
     "@/lib/observability/server-performance": { measureServerOperation: (_name: string, task: () => unknown) => task() },
@@ -49,7 +50,7 @@ function prefetchHarness(result: unknown = null, fail = false) {
   const calls: unknown[][] = [];
   const reader = load<typeof import("../lib/assessment/section-prefetch-data.ts")>("../lib/assessment/section-prefetch-data.ts", {
     "server-only": {}, zod: { z }, "./section-contract": contract, "./section-data": readerHarness(),
-    "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
       calls.push(args); return { data: result, error: fail ? { message: `SQL ${token}` } : null };
     } }) },
     "@/lib/observability/server-performance": { measureServerOperation: (_name: string, task: () => unknown) => task() },

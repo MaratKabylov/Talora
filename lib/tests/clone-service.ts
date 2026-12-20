@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureServerOperation } from "@/lib/observability/server-performance";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 const receiptSchema = z.object({ versionId: z.string().uuid(), created: z.boolean() });
 type CloneResult = { ok: true; versionId: string; created: boolean } | { ok: false; error: string };
@@ -29,7 +30,7 @@ export async function clonePublishedTestVersion(
     const receipt = await measureServerOperation("builder.clone", async () => {
       const { data, error } = await createAdminClient().rpc("clone_published_test_version", {
         target_template_id: templateId, source_version_id: versionId,
-        acting_user_id: actor.userId, target_company_id: actor.companyId,
+        acting_user_id: actor.userId, target_company_id: nullableArg(actor.companyId),
       });
       if (error) throw error;
       return receiptSchema.parse(data);

@@ -106,7 +106,7 @@ async function listJobsUninstrumented(companyId: string, params: ListParams) {
   type Row = Pick<JobRecord, "id" | "title" | "department" | "location" | "status" | "updated_at"> & {
     assessment_packages: { title: string } | { title: string }[] | null;
   };
-  return page.finish((data ?? []) as unknown as Row[], (row): JobListItem => ({
+  return page.finish((data ?? []) as Row[], (row): JobListItem => ({
     id: row.id, title: row.title, department: row.department, location: row.location,
     status: row.status, updatedAt: row.updated_at,
     assessmentPackageTitle: (Array.isArray(row.assessment_packages)
@@ -162,7 +162,7 @@ export async function getJobPageData(companyId: string, jobId: string) {
   }
 
   return {
-    job: normalizeJob(jobResult.data as unknown as JobRecord),
+    job: normalizeJob(jobResult.data as JobRecord),
     packages,
     requirements: ((requirementsResult.data ?? []) as RequirementRecord[]).map((requirement) => ({
       competencyKey: requirement.competency_key,

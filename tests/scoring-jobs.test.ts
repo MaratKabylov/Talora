@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { z } from "zod";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 const id = (n: number) => `fc000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -41,7 +42,7 @@ test("scoring worker claims bounded jobs and reports safe terminal outcomes", as
   } };
   const jobs = load<typeof import("../lib/scoring/jobs.ts")>("../lib/scoring/jobs.ts", {
     "server-only": {}, "node:crypto": { randomUUID: () => id(99) }, zod: { z },
-    "@/lib/supabase/admin": { createAdminClient: () => admin },
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => admin },
     "./finalization": {
       finalizeCompletedCandidateAssessment: async (input: unknown) => {
         finalizations.push(input);

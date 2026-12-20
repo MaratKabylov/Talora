@@ -209,7 +209,7 @@ export async function listAdminSystemTests() {
     throw new Error("Unable to load system tests.");
   }
 
-  return ((data ?? []) as unknown as TestTemplateListRecord[]).map(normalizeTestTemplateList);
+  return ((data ?? []) as TestTemplateListRecord[]).map(normalizeTestTemplateList);
 }
 
 export async function getAdminSystemTest(templateId: string) {
@@ -220,7 +220,7 @@ export async function getAdminSystemTest(templateId: string) {
     throw new Error("Unable to load system test.");
   }
 
-  return data ? normalizeTemplate(data as unknown as TemplateRecord) : null;
+  return data ? normalizeTemplate(data as TemplateRecord) : null;
 }
 
 export async function getAdminSystemTestVersionUsage(
@@ -392,7 +392,7 @@ export async function getAdminSystemTestBuilderData(
   }
 
   return {
-    sections: ((data ?? []) as unknown as SectionRecord[])
+    sections: ((data ?? []) as SectionRecord[])
       .map(normalizeSection)
       .sort((left, right) => left.orderIndex - right.orderIndex),
     template,

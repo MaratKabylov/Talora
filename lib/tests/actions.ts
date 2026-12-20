@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { canManageTests, RESULT_SHAPE_VALUES, TEST_TEMPLATE_STATUS_VALUES } from "./constants";
 import { canCreateCompanyTests } from "./permissions";
 import { formatTestVersionTitle } from "./version-title";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 const optionalText = (maximum: number) =>
   z.preprocess(
@@ -473,7 +474,7 @@ export async function archivePublishedTestVersionAction(formData: FormData) {
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("archive_old_test_version", {
-    acting_platform_role: null,
+    acting_platform_role: nullableArg<string>(null),
     acting_user_id: context.user.id,
     target_template_id: templateId.data,
     target_version_id: versionId.data,

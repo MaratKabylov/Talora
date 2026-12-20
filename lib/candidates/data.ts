@@ -147,7 +147,7 @@ async function queryApplicationsUninstrumented(companyId: string, jobId: string 
     throw new Error("Unable to load candidate applications.");
   }
 
-  return page.finish((data ?? []) as unknown as ApplicationRecord[], normalizeApplication);
+  return page.finish((data ?? []) as ApplicationRecord[], normalizeApplication);
 }
 
 function queryApplications(companyId: string, jobId: string | undefined, params: ListParams) {

@@ -8,6 +8,7 @@ import { z } from "zod";
 import * as contract from "../lib/assessment/completion-contract.ts";
 import * as perf from "../lib/observability/performance-core.ts";
 import * as sameOrigin from "../lib/assessment/same-origin.ts";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 const require = createRequire(import.meta.url);
 require("next/dist/server/node-environment-baseline");
@@ -30,7 +31,7 @@ function harness(data: unknown, error = false, scoreResult: "completed" | "proce
   const helper = load<typeof import("../lib/assessment/completion-v2.ts")>("../lib/assessment/completion-v2.ts", {
     "server-only": {}, zod: { z }, "./completion-contract": contract,
     "@/lib/observability/server-performance": { measureServerOperation: (_name: string, fn: () => unknown) => fn() },
-    "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
+    "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => ({ rpc: async (...args: unknown[]) => {
       calls.push(args); return { data, error: error ? { message: `SQL ${token}` } : null };
     } }) },
     "@/lib/scoring/finalization": { finalizeCompletedCandidateAssessment: (args: unknown) => score("candidate", args),

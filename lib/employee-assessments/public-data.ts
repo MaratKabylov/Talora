@@ -261,13 +261,13 @@ async function getEmployeeAssessmentByTokenUninstrumented(
     return { availability: "invalid" };
   }
 
-  const assessment = assessmentResult.data as unknown as EmployeeAssessmentRecord;
+  const assessment = assessmentResult.data as EmployeeAssessmentRecord;
   const employee = employeeResult.data as EmployeeRecord;
   const { assessmentPackage, tests: currentPackageTests } = normalizeTests(assessment);
   const currentTestsByVersion = new Map(
     currentPackageTests.map((test) => [test.versionId, test]),
   );
-  const sessionRecords = (sessionsResult.data ?? []) as unknown as SessionRecord[];
+  const sessionRecords = (sessionsResult.data ?? []) as SessionRecord[];
   const snapshotPackage = related(
     sessionRecords.find((session) => session.package_id)?.assessment_packages ?? null,
   );

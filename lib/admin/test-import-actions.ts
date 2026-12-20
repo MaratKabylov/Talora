@@ -66,7 +66,7 @@ async function getSystemImportTarget(
     return { error: "Выбранный системный тест не найден.", ok: false };
   }
 
-  const template = data as unknown as SystemTemplateRecord;
+  const template = data as SystemTemplateRecord;
   if (template.status !== "active") {
     return { error: "Добавлять версии можно только в активный системный тест.", ok: false };
   }

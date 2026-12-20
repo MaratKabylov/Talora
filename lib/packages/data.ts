@@ -167,7 +167,7 @@ async function listAssessmentPackagesUninstrumented(companyId: string, params: L
   const { data, error } = await page.apply((supabase.rpc("list_company_assessment_packages", { target_company_id: companyId }) as unknown as ListReadQuery)
     .select(PACKAGE_LIST_SELECT), { search: "title", kind: "is_system" });
   if (error) throw new Error("Unable to load assessment packages.");
-  return page.finish((data ?? []) as unknown as AssessmentPackageListRecord[], normalizeAssessmentPackageList);
+  return page.finish((data ?? []) as AssessmentPackageListRecord[], normalizeAssessmentPackageList);
 }
 
 export function listAssessmentPackages(companyId: string, params: ListParams = {}) {
@@ -249,8 +249,8 @@ export async function listPublishedTestVersionOptions(companyId: string) {
   }
 
   return [
-    ...((systemTemplatesResult.data ?? []) as unknown as TemplateRecord[]),
-    ...((companyTemplatesResult.data ?? []) as unknown as TemplateRecord[]),
+    ...((systemTemplatesResult.data ?? []) as TemplateRecord[]),
+    ...((companyTemplatesResult.data ?? []) as TemplateRecord[]),
   ]
     .flatMap((template) =>
       (template.test_versions ?? [])

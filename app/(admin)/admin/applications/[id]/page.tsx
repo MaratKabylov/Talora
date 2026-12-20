@@ -231,7 +231,7 @@ export default async function AdminApplicationPage({
           <CardDescription>Ответы доступны только для поддержки и проверки корректности результата.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 pt-6">
-          {(data.sessions as unknown as Session[]).map((session) => {
+          {(data.sessions as Session[]).map((session) => {
             const version = one(session.test_versions);
             return (
               <details className="rounded-lg border p-4" key={session.id}>

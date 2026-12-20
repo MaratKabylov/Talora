@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { bigintArg, jsonArg, nullableArg } from "@/lib/supabase/rpc-args";
 import { sanitizeRichTextValue } from "@/lib/rich-text.server";
 import { normalizeVersion, type VersionRecord } from "./data";
 import { normalizeBuilderSections, type SectionRecord } from "./builder-data";
@@ -28,15 +29,20 @@ function databaseFailure(error: unknown): BuilderV2Result {
   return failure("retryable", "Нет подтверждения сохранения. Проверьте соединение и повторите попытку.");
 }
 const identity = (actor: BuilderActor, templateId: string, versionId: string) => ({
-  target_template_id: templateId, target_version_id: versionId, acting_user_id: actor.userId, target_company_id: actor.companyId,
+  target_template_id: templateId, target_version_id: versionId, acting_user_id: actor.userId, target_company_id: nullableArg(actor.companyId),
 });
+// The builder RPCs return jsonb objects; their fields are validated before use.
+type RpcObject = { [key: string]: unknown } | null;
+const rpcObject = (data: unknown): RpcObject => (data && typeof data === "object" && !Array.isArray(data) ? data as RpcObject : null);
+const isRevision = (value: unknown): value is string => typeof value === "string" && /^\d+$/.test(value);
 export async function readBuilderSnapshot(actor: BuilderActor, templateId: string, versionId: string): Promise<Snapshot> {
-  const { data, error } = await createAdminClient().rpc("read_builder_snapshot_v2", identity(actor, templateId, versionId));
+  const { data: raw, error } = await createAdminClient().rpc("read_builder_snapshot_v2", identity(actor, templateId, versionId));
   if (error) throw error;
-  if (!data || !/^\d+$/.test(data.revision) || !Array.isArray(data.sections) || data.version?.id !== versionId) {
+  const data = rpcObject(raw);
+  if (!data || !isRevision(data.revision) || !Array.isArray(data.sections) || rpcObject(data.version)?.id !== versionId) {
     throw new Error("Invalid builder snapshot");
   }
-  return data as Snapshot;
+  return data as unknown as Snapshot;
 }
 export function builderSnapshotEditorData(snapshot: Snapshot) {
   return { revision: snapshot.revision, version: normalizeVersion(snapshot.version), sections: normalizeBuilderSections(snapshot.sections) };
@@ -84,12 +90,13 @@ export async function saveBuilderV2(actor: BuilderActor, input: unknown): Promis
     next.version.title = formatTestVersionTitle(snapshot.version.version_number);
     const remediationError = validateRemediationLinks(next.sections);
     if (remediationError) return failure("invalid", remediationError);
-    const { data, error } = await createAdminClient().rpc("commit_builder_delta_v2", {
-      ...identity(actor, request.templateId, request.versionId), expected_revision: request.expectedRevision,
-      request_id: request.requestId, client_payload_hash: hash, delta: buildStorageDelta(base, next, snapshot.sections),
+    const { data: raw, error } = await createAdminClient().rpc("commit_builder_delta_v2", {
+      ...identity(actor, request.templateId, request.versionId), expected_revision: bigintArg(request.expectedRevision),
+      request_id: request.requestId, client_payload_hash: hash, delta: jsonArg(buildStorageDelta(base, next, snapshot.sections)),
     });
     if (error) return databaseFailure(error);
-    if (!data || !/^\d+$/.test(data.revision) || typeof data.savedAt !== "string") return databaseFailure(null);
+    const data = rpcObject(raw);
+    if (!data || !isRevision(data.revision) || typeof data.savedAt !== "string") return databaseFailure(null);
     return { ok: true, revision: data.revision, savedAt: data.savedAt };
   } catch (error) { return databaseFailure(error); }
 }
@@ -111,12 +118,13 @@ export async function publishBuilderV2(actor: BuilderActor, input: unknown): Pro
     if (!content.success) return failure("invalid", content.error.issues[0]?.message ?? "Проверьте содержание теста.");
     const validationError = validateRemediationLinks(content.data.sections) || validateQuestionsForPublication(snapshot.sections, snapshot.version);
     if (validationError) return failure("invalid", validationError);
-    const { data, error } = await createAdminClient().rpc("publish_builder_version_v2", {
-      ...identity(actor, request.templateId, request.versionId), expected_revision: request.expectedRevision,
+    const { data: raw, error } = await createAdminClient().rpc("publish_builder_version_v2", {
+      ...identity(actor, request.templateId, request.versionId), expected_revision: bigintArg(request.expectedRevision),
       request_id: request.requestId, version_title: formatTestVersionTitle(snapshot.version.version_number),
     });
     if (error) return databaseFailure(error);
-    if (!data?.published || !/^\d+$/.test(data.revision)) return databaseFailure(null);
+    const data = rpcObject(raw);
+    if (!data?.published || !isRevision(data.revision)) return databaseFailure(null);
     return { ok: true, revision: data.revision, savedAt: new Date().toISOString() };
   } catch (error) { return databaseFailure(error); }
 }

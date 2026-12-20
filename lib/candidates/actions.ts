@@ -8,6 +8,7 @@ import { requireCompanyContext } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 
 import { canManageCandidates } from "./constants";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 const optionalText = (maximum: number) =>
   z.preprocess(
@@ -141,12 +142,12 @@ export async function inviteCandidateAction(formData: FormData) {
     : null;
   const supabase = await createClient();
   const { error } = await supabase.rpc("invite_candidate_to_job", {
-    candidate_city: invitation.data.city,
+    candidate_city: nullableArg(invitation.data.city),
     candidate_email: invitation.data.email,
     candidate_full_name: invitation.data.fullName,
-    candidate_phone: invitation.data.phone,
-    candidate_source: invitation.data.source,
-    invitation_expires_at: expiresAt,
+    candidate_phone: nullableArg(invitation.data.phone),
+    candidate_source: nullableArg(invitation.data.source),
+    invitation_expires_at: nullableArg(expiresAt),
     target_company_id: context.activeCompany.id,
     target_job_id: invitation.data.jobId,
   });
@@ -199,12 +200,12 @@ export async function resendInvitationAction(formData: FormData) {
 
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const { error } = await supabase.rpc("invite_candidate_to_job", {
-    candidate_city: candidate.city,
+    candidate_city: nullableArg(candidate.city),
     candidate_email: candidate.email,
     candidate_full_name: candidate.full_name,
-    candidate_phone: candidate.phone,
-    candidate_source: candidate.source,
-    invitation_expires_at: expiresAt,
+    candidate_phone: nullableArg(candidate.phone),
+    candidate_source: nullableArg(candidate.source),
+    invitation_expires_at: nullableArg(expiresAt),
     target_company_id: context.activeCompany.id,
     target_job_id: application.job_id,
   });

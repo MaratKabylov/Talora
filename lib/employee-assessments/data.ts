@@ -604,7 +604,7 @@ async function listEmployeeAssessmentsUninstrumented(companyId: string, params: 
   type Row = { id: string; title: string; status: EmployeeAssessmentStatus; updated_at: string;
     assessment_package_title: string | null; participant_count: number; completed_count: number;
     average_fit_score: number | null };
-  return page.finish((data ?? []) as unknown as Row[], (row): EmployeeAssessmentListItem => ({
+  return page.finish((data ?? []) as Row[], (row): EmployeeAssessmentListItem => ({
     id: row.id, title: row.title, status: row.status, updatedAt: row.updated_at,
     assessmentPackageTitle: row.assessment_package_title,
     invitedCount: Number(row.participant_count), completedCount: Number(row.completed_count),
@@ -661,9 +661,9 @@ export async function getEmployeeAssessmentPageData(companyId: string, assessmen
     return null;
   }
 
-  const { items, ...participantPage } = page.finish((participantsResult.data ?? []) as unknown as ParticipantRecord[]);
+  const { items, ...participantPage } = page.finish((participantsResult.data ?? []) as ParticipantRecord[]);
   return {
-    assessment: normalizeAssessment(assessmentResult.data as unknown as EmployeeAssessmentRecord),
+    assessment: normalizeAssessment(assessmentResult.data as EmployeeAssessmentRecord),
     packages,
     participantPage,
     participants: items
@@ -709,7 +709,7 @@ async function getEmployeeComparisonDataUninstrumented(companyId: string, assess
     return null;
   }
 
-  const resultPage = page.finish((participantsResult.data ?? []) as unknown as ParticipantRecord[]);
+  const resultPage = page.finish((participantsResult.data ?? []) as ParticipantRecord[]);
   const rawParticipants = resultPage.items;
   const participantIds = rawParticipants.map((participant) => participant.id);
   const materializedResult = participantIds.length === 0
@@ -990,7 +990,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
     return null;
   }
 
-  const record = data as unknown as ReportParticipantRecord;
+  const record = data as ReportParticipantRecord;
   const employee = related(record.employees);
   const assessment = related(record.employee_assessments);
   if (!employee || !assessment) {
@@ -1002,7 +1002,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
     return null;
   }
   const report = reportResult.data as ReportRecord | null;
-  const rawSessions = (sessionsResult.data ?? []) as unknown as SessionRecord[];
+  const rawSessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = rawSessions.map((session) => session.id);
   const [testResultsResult, competencyScoresResult] =
     sessionIds.length === 0
@@ -1039,7 +1039,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
   }
 
   const resultsBySession = new Map(
-    ((testResultsResult.data ?? []) as unknown as EmployeeTestResultRecord[]).map((result) => [
+    ((testResultsResult.data ?? []) as EmployeeTestResultRecord[]).map((result) => [
       result.session_id,
       result,
     ]),
@@ -1107,7 +1107,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
   );
   const versionById = new Map(versions.map((version) => [version.id, version]));
   const resultsById = new Map(
-    ((testResultsResult.data ?? []) as unknown as EmployeeTestResultRecord[]).map((result) => [
+    ((testResultsResult.data ?? []) as EmployeeTestResultRecord[]).map((result) => [
       result.id,
       result,
     ]),
@@ -1149,7 +1149,7 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
     });
     if (fallback) linkedLegacy.push(fallback);
   }
-  const legacySummary = ((summaryResult.data ?? []) as unknown as ReportSummaryRecord[]).map(
+  const legacySummary = ((summaryResult.data ?? []) as ReportSummaryRecord[]).map(
     (summary) => ({
       interpretationDirection: summary.interpretation_direction,
       isBelowMinimum: summary.is_below_minimum,
@@ -1262,7 +1262,7 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
     throw new Error("Unable to load employee assessment report details.");
   }
 
-  const rawSessions = (sessionsResult.data ?? []) as unknown as SessionRecord[];
+  const rawSessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = rawSessions.map((session) => session.id);
   const [testResultsResult, answersResult] =
     sessionIds.length === 0
@@ -1293,12 +1293,12 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
   }
 
   const answersPage = finishReportDetailsPage(
-    (answersResult.data ?? []) as unknown as Array<Omit<EmployeeAnswerRecord, "questions">>,
+    (answersResult.data ?? []) as Array<Omit<EmployeeAnswerRecord, "questions">>,
     pages.answersPage,
     REPORT_ANSWERS_PAGE_SIZE,
   );
   const integrityEventsPage = finishReportDetailsPage(
-    (integrityResult.data ?? []) as unknown as EmployeeIntegrityEventRecord[],
+    (integrityResult.data ?? []) as EmployeeIntegrityEventRecord[],
     pages.eventsPage,
     REPORT_INTEGRITY_EVENTS_PAGE_SIZE,
   );
@@ -1330,13 +1330,13 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
   }
 
   const resultsBySession = new Map(
-    ((testResultsResult.data ?? []) as unknown as EmployeeTestResultRecord[]).map((result) => [
+    ((testResultsResult.data ?? []) as EmployeeTestResultRecord[]).map((result) => [
       result.session_id,
       result,
     ]),
   );
   const optionsByQuestionId = new Map<string, EmployeeAnswerOption[]>();
-  const answerOptions = (optionsResult.data ?? []) as unknown as EmployeeAnswerOption[];
+  const answerOptions = (optionsResult.data ?? []) as EmployeeAnswerOption[];
   const loadedOptionIds = new Set(answerOptions.map((option) => option.id));
   const missingSelectedOptionIds = rawAnswers.flatMap((answer) =>
     answer.selected_option_id && !loadedOptionIds.has(answer.selected_option_id)
@@ -1352,7 +1352,7 @@ async function getEmployeeAssessmentReportDetailsDataUninstrumented(
     optionsByQuestionId.set(option.question_id, options);
   }
   const questionsById = new Map(
-    ((questionsResult.data ?? []) as unknown as EmployeeAnswerQuestion[]).map((question) => [
+    ((questionsResult.data ?? []) as EmployeeAnswerQuestion[]).map((question) => [
       question.id,
       {
         ...question,

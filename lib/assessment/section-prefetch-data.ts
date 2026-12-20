@@ -5,6 +5,7 @@ import { measureServerOperation } from "@/lib/observability/server-performance";
 import { presentAssessmentSection } from "./section-data";
 import { publicAnswerJson, type AssessmentSectionSnapshot } from "./section-contract";
 import type { PrefetchedSection, SectionNavigationState } from "./section-prefetch-contract";
+import { nullableArg } from "@/lib/supabase/rpc-args";
 
 const stateSchema = z.object({
   kind: z.literal("state"), versionId: z.string().uuid(), sectionId: z.string().uuid(),
@@ -49,7 +50,7 @@ async function read(request: Request, mode: "prefetch" | "navigate", cached?: { 
     const { data, error } = await createAdminClient().rpc("read_assessment_section_navigation_v3", {
       p_scope: request.assessmentType, p_token: request.token, p_session_id: request.sessionId,
       p_section_index: request.sectionIndex, p_review: request.review ?? false, p_mode: mode,
-      p_cached_section_id: cached?.sectionId ?? null, p_cached_version_id: cached?.versionId ?? null,
+      p_cached_section_id: nullableArg(cached?.sectionId), p_cached_version_id: nullableArg(cached?.versionId),
     });
     if (error) throw Error("Unable to read assessment navigation data.");
     return data as unknown;

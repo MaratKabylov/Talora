@@ -304,7 +304,7 @@ async function getAssessmentByTokenUninstrumented(token: string): Promise<Assess
     return { availability: "invalid" };
   }
 
-  const job = jobResult.data as unknown as JobRecord;
+  const job = jobResult.data as JobRecord;
   const candidate = candidateResult.data as CandidateRecord;
   const { assessmentPackage, tests } = normalizeTests(job);
   const testsByVersion = new Map(tests.map((test) => [test.versionId, test]));

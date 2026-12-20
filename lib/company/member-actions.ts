@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { INVITABLE_COMPANY_ROLE_VALUES } from "./members-constants";
+import { jsonArg } from "@/lib/supabase/rpc-args";
 
 function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -70,7 +71,7 @@ async function recordCompanyAudit(
     action,
     actor_user_id: actorUserId,
     company_id: companyId,
-    metadata_json: metadata,
+    metadata_json: jsonArg(metadata),
     target_user_id: targetUserId,
   });
 

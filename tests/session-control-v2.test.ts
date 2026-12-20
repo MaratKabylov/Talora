@@ -10,6 +10,7 @@ import * as forcedChoice from "../lib/forced-choice.ts";
 import * as multipleChoice from "../lib/answers/multiple-choice.ts";
 import * as presentation from "../lib/tests/presentation-settings.ts";
 import * as structured from "../lib/structured-questions.ts";
+import * as rpcArgs from "../lib/supabase/rpc-args.ts";
 
 type Controls = typeof import("../lib/assessment/session-control.ts");
 type V2 = typeof import("../lib/assessment/session-control-v2.ts");
@@ -60,11 +61,11 @@ function harness({ response = { status: "active", deadlineAt: null } as unknown,
     },
   };
   const v2 = loadModule<V2>("../lib/assessment/session-control-v2.ts", {
-    "server-only": {}, zod: { z }, "@/lib/supabase/admin": { createAdminClient: () => admin },
+    "server-only": {}, zod: { z }, "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => admin },
     "@/lib/forced-choice": forcedChoice, "@/lib/answers/multiple-choice": multipleChoice,
   });
   const controls = loadModule<Controls>("../lib/assessment/session-control.ts", {
-    "node:crypto": crypto, zod: { z }, "@/lib/supabase/admin": { createAdminClient: () => admin },
+    "node:crypto": crypto, zod: { z }, "@/lib/supabase/rpc-args": rpcArgs, "@/lib/supabase/admin": { createAdminClient: () => admin },
     "@/lib/forced-choice": forcedChoice,
     "@/lib/answers/multiple-choice": multipleChoice,
     "@/lib/tests/presentation-settings": presentation,
