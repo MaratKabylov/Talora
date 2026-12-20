@@ -19,7 +19,7 @@ NEXT_PUBLIC_PERFORMANCE_TELEMETRY_ENABLED=false
 # Server only. Apply 20260912160000_perf015_async_scoring_jobs.sql before enabling.
 # Keeps completion responsive by queueing scoring. Configure the protected drain route
 # in a scheduler so retries do not depend on another browser request. Use 32+ random characters.
-ASSESSMENT_ASYNC_SCORING_V2=false
+ASSESSMENT_ASYNC_SCORING=false
 SCORING_WORKER_SECRET=
 
 # Reserved for a later email invitation milestone.

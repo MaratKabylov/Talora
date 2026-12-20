@@ -11,7 +11,8 @@ test("employee and candidate routes use the same controlled test session UI", ()
   const employeePage = source("app/employee-assessment/[token]/test/[sessionId]/page.tsx");
   const sharedPage = source("components/assessment/assessment-test-page.tsx");
   const flow = source("components/assessment/assessment-test-flow.tsx");
-  const sessionUi = source("components/assessment/candidate-test-session.tsx");
+  const lease = source("components/assessment/test-session/use-session-lease.ts");
+  const autosave = source("components/assessment/test-session/use-section-autosave.ts");
 
   assert.match(candidatePage, /AssessmentTestPage/);
   assert.match(candidatePage, /assessmentType="candidate"/);
@@ -19,30 +20,32 @@ test("employee and candidate routes use the same controlled test session UI", ()
   assert.match(employeePage, /assessmentType="employee"/);
   assert.match(sharedPage, /AssessmentTestFlow/);
   assert.match(flow, /<AssessmentTestSession assessmentType=\{assessmentType\}/);
-  assert.match(sessionUi, /operation: "claim"/);
-  assert.match(sessionUi, /operation: "heartbeat"/);
-  assert.match(sessionUi, /operation: "autosave"/);
-  assert.match(sessionUi, /operation: "expire"/);
+  assert.match(lease, /operation: "claim"/);
+  assert.match(lease, /operation: "heartbeat"/);
+  assert.match(autosave, /operation: "autosave"/);
+  assert.match(lease, /operation: "expire"/);
 });
 
 test("the shared session timer has a deterministic hydration value", () => {
-  const sessionUi = source("components/assessment/candidate-test-session.tsx");
+  const lease = source("components/assessment/test-session/use-session-lease.ts");
 
   assert.match(
-    sessionUi,
+    lease,
     /const \[remainingSeconds, setRemainingSeconds\] = useState<number \| null>\(null\);/,
   );
 });
 
 test("one-question forced choice enables progression after both choices are selected", () => {
-  const sessionUi = source("components/assessment/candidate-test-session.tsx");
+  const sessionUi = source("components/assessment/test-session/assessment-test-session.tsx");
+  const form = source("components/assessment/test-session/one-question-form.tsx");
 
-  assert.match(sessionUi, /onChangeCapture=\{handleOneQuestionChange\}/);
+  assert.match(form, /onChangeCapture=\{onChange\}/);
+  assert.match(sessionUi, /onChange=\{handleOneQuestionChange\}/);
   assert.match(
     sessionUi,
-    /const isComplete = hasDraftAnswer\([\s\S]*?draftForQuestion\(event\.currentTarget, activeQuestion\)[\s\S]*?setForcedChoiceCompletion/,
+    /activeQuestion\.questionType === "forced_choice"\) \{\s*updateForcedChoiceCompletion\(event\.currentTarget, activeQuestion\)/,
   );
-  assert.match(sessionUi, /\[activeQuestion\.id\]: isComplete/);
+  assert.match(sessionUi, /\[question\.id\]: hasDraftAnswer\(question, draftForQuestion\(form, question\)\)/);
 });
 
 test("employee sessions persist the same deadline and single-client lease controls", () => {

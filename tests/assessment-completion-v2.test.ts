@@ -66,7 +66,7 @@ test("completion uses one RPC and no overview/answer read; only last session ent
 test("async completion enqueues verified ready work and exposes only public queue states", async () => {
   for (const queueResult of ["queued", "processing", "completed", "failed"] as const) {
     const h = harness({ status: "ready", ownerId: id(6), invitationId: id(7) }, false, "completed",
-      { ASSESSMENT_ASYNC_SCORING_V2: "true" }, queueResult);
+      { ASSESSMENT_ASYNC_SCORING: "true" }, queueResult);
     const result = await h.completeAssessmentSessionV2({ ...input, retryScoring: true });
     assert.deepEqual(result, queueResult === "completed"
       ? { status: "redirect", redirectTo: `/assessment/${token}/complete` }

@@ -50,7 +50,7 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
   const source = JSON.parse(await readFile(sourcePath, "utf8"));
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-  const asyncScoring = env.ASSESSMENT_ASYNC_SCORING_V2 === "true";
+  const asyncScoring = env.ASSESSMENT_ASYNC_SCORING === "true";
   const workerSecret = env.SCORING_WORKER_SECRET;
   requireValue(url && key && env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "missing-settings");
   requireValue(!asyncScoring || (workerSecret && workerSecret.length >= 32), "missing-worker-secret");

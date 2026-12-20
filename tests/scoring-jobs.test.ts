@@ -84,7 +84,7 @@ test("internal drain endpoint requires the server flag and constant-time bearer 
         calls.push(input); return { claimed: 1, completed: 1, failed: 0, retried: 0, unresolved: 0 };
       } },
     },
-    { ASSESSMENT_ASYNC_SCORING_V2: "true", SCORING_WORKER_SECRET: "correct-secret-with-at-least-32-chars" },
+    { ASSESSMENT_ASYNC_SCORING: "true", SCORING_WORKER_SECRET: "correct-secret-with-at-least-32-chars" },
   );
   const request = (secret: string, body: unknown = { limit: 2 }) => new NextRequest(
     "https://talvia.test/api/internal/scoring/drain",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AssessmentTestSession } from "./candidate-test-session";
+import { AssessmentTestSession } from "./test-session/assessment-test-session";
 import { RichTextContent } from "@/components/ui/rich-text-content";
 import { FeedbackMessage } from "@/components/feedback-message";
 import type { AssessmentSectionSnapshot } from "@/lib/assessment/section-contract";

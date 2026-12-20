@@ -21,7 +21,7 @@ function validBearer(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
-  if (process.env.ASSESSMENT_ASYNC_SCORING_V2 !== "true") {
+  if (process.env.ASSESSMENT_ASYNC_SCORING !== "true") {
     return NextResponse.json({ error: "Async scoring is disabled." }, { status: 409, headers });
   }
   if (!validBearer(request)) {

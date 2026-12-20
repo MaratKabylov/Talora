@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return respond({ error: "Некорректный запрос." }, 400);
   try {
     const result = await completeAssessmentSessionV2(parsed.data);
-    if (process.env.ASSESSMENT_ASYNC_SCORING_V2 === "true" && result.status === "processing") {
+    if (process.env.ASSESSMENT_ASYNC_SCORING === "true" && result.status === "processing") {
       after(async () => { await drainScoringJobs({ limit: 1 }).catch(() => undefined); });
     }
     return respond(result);

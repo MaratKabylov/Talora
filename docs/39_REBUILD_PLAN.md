@@ -26,9 +26,9 @@
 `ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2`.
 
 Остаются как эксплуатационные настройки (не legacy):
-`ASSESSMENT_ASYNC_SCORING_V2` (требует развёрнутого worker/scheduler; при `false` скоринг
-синхронный) и `PERFORMANCE_TELEMETRY_ENABLED`. Переименование
-`ASSESSMENT_ASYNC_SCORING_V2` → `ASSESSMENT_ASYNC_SCORING` — в этапе 1b.
+`ASSESSMENT_ASYNC_SCORING` (требует развёрнутого worker/scheduler; при `false` скоринг
+синхронный; до этапа 1b назывался `ASSESSMENT_ASYNC_SCORING_V2`) и
+`PERFORMANCE_TELEMETRY_ENABLED`.
 
 ### 1a. Сервер
 
@@ -126,8 +126,8 @@
 | Этап | Статус |
 |---|---|
 | 0 | выполнен |
-| 1a | выполнен (код готов, локально проверен) |
-| 1b | удаление legacy выполнено; осталось разбить `candidate-test-session.tsx` на хуки и переименовать `ASSESSMENT_ASYNC_SCORING_V2` |
+| 1a | выполнен, `b07584f`, CI пройден |
+| 1b | выполнен (код готов, локально проверен) |
 | 2–8 | не начаты |
 
 ### Итог этапа 1 (2026-12-19)
@@ -145,3 +145,16 @@
   быстрое соединение (prefetch пропускается на `2g`/data saver).
 - Проверки: lint, typecheck, `npm test` 533/533, build; browser: navigation 22/22,
   builder-editor 7/7, builder-import 8/8. Ручной smoke прохождения на staging не выполнялся.
+
+### Итог этапа 1b (2026-12-19)
+
+- `components/assessment/candidate-test-session.tsx` заменён модулем `components/assessment/test-session/`:
+  оркестратор `assessment-test-session.tsx` (≈675 строк: состояние секции, навигация,
+  отправка вопроса/секции, завершение) и самостоятельные части —
+  `use-session-lease.ts` (идентичность вкладки, claim, дедлайн и истечение, heartbeat),
+  `use-question-timer.ts`, `use-section-autosave.ts`, `use-integrity-monitor.ts`,
+  `use-section-prefetch.ts`, `use-flow-guards.ts`, `answer-draft.ts`,
+  `session-control-client.ts`, `session-views.tsx`, `one-question-form.tsx`,
+  `section-questions-form.tsx`. Поведение не менялось.
+- `ASSESSMENT_ASYNC_SCORING_V2` → `ASSESSMENT_ASYNC_SCORING`.
+- Проверки: lint, typecheck, `npm test` 533/533, build, browser navigation 22/22.

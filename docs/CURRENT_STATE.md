@@ -2,16 +2,17 @@
 
 Обновлено: 2026-12-19.
 
-## Перестройка: этап 1 — удаление legacy-путей (2026-12-19)
+## Перестройка: этап 1 — удаление legacy-путей и разбиение прохождения теста (2026-12-19)
 
 - План: `docs/39_REBUILD_PLAN.md` (этапы 0–8, статус и итог этапа 1). Аудит: `docs/38_TECHNICAL_AUDIT.md`.
 - Исходное условие: живых данных нет (MVP); схему и код можно перестраивать без обратной совместимости. Удалённые миграции — только по явному разрешению.
 - Этап 0 закоммичен и запушен (`8d2970d`): зависимости обновлены, CI на GitHub прошёл полностью. Осталась цепочка `exceljs` (3 high / 6 moderate).
-- Этап 1 (не закоммичен): удалены флаги `SESSION_CONTROL_V2`, `ASSESSMENT_SECTION_READ_V2`, `ASSESSMENT_OVERVIEW_V2`, `ASSESSMENT_SOFT_NAVIGATION_V2`, `ASSESSMENT_SECTION_SAVE_V2`, `ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2` и все legacy-ветки за ними (≈ −4,5 тыс. строк). Прохождение теста, сохранение, завершение и конструктор работают только через V2 RPC/API.
-- Остаются эксплуатационные настройки: `ASSESSMENT_ASYNC_SCORING_V2` (нужен worker/scheduler) и `PERFORMANCE_TELEMETRY_ENABLED`.
+- Этап 1a закоммичен и запушен (`b07584f`), CI прошёл: удалены флаги `SESSION_CONTROL_V2`, `ASSESSMENT_SECTION_READ_V2`, `ASSESSMENT_OVERVIEW_V2`, `ASSESSMENT_SOFT_NAVIGATION_V2`, `ASSESSMENT_SECTION_SAVE_V2`, `ASSESSMENT_SECTION_PREFETCH_V3`, `ASSESSMENT_COMPLETION_V2`, `BUILDER_SAVE_V2` и все legacy-ветки за ними (≈ −4,5 тыс. строк). Прохождение теста, сохранение, завершение и конструктор работают только через V2 RPC/API.
+- Этап 1b (не закоммичен): `candidate-test-session.tsx` (≈1790 строк) разбит на `components/assessment/test-session/` — оркестратор `assessment-test-session.tsx` (навигация, отправка, завершение), хуки `use-session-lease` (claim, дедлайн, heartbeat), `use-question-timer`, `use-section-autosave`, `use-integrity-monitor`, `use-section-prefetch`, `use-flow-guards`, чистые `answer-draft`/`session-control-client` и компоненты отображения. Поведение не менялось.
+- Флаг `ASSESSMENT_ASYNC_SCORING_V2` переименован в `ASSESSMENT_ASYNC_SCORING` (код, `.env.example`, тесты, staging-скрипт). Если старое имя задано в окружении деплоя — переименовать там же. Вторая эксплуатационная настройка: `PERFORMANCE_TELEMETRY_ENABLED`.
 - Удалённая БД не менялась. Неизвестно, применены ли на удалённой БД V2-миграции, без которых код теперь не работает (session lease/answer v2, section read/save/prefetch, overview, completion v2, builder v2): до деплоя сверить с `supabase/migrations/`.
-- Проверки локально: lint, typecheck, `npm test` 533/533, build; browser-сценарии navigation 22/22, builder-editor 7/7, builder-import 8/8. Staging smoke не выполнялся.
-- Следующий шаг: коммит этапа 1; затем 1b (разбить `candidate-test-session.tsx` на хуки, переименовать флаг async scoring) и этап 2 — нужно решение по «Универсальной карте потенциала» (перевести на V2 или удалить).
+- Проверки локально после 1b: lint, typecheck, `npm test` 533/533, build, browser navigation 22/22 (builder-сценарии 7/7 и 8/8 — после 1a, конструктор в 1b не менялся). Staging smoke не выполнялся.
+- Следующий шаг: коммит 1b; этап 2 — нужно решение по «Универсальной карте потенциала» (перевести на V2 или удалить).
 
 ## Предыдущий этап (2026-09-27)
 
@@ -37,7 +38,7 @@
 - Источником новых файлов служат последние опубликованные версии, а не черновики. Legacy draft Learning v7 `af1b72f9-e7c3-4fdc-b00f-c52254d655d0` переведён в архив с platform audit event; он не удалён.
 - Remote RPC импортировал Learning без шести remediation settings, несмотря на валидный JSON. Скрипт остановил приёмку, восстановил ровно 6 связей по совпавшим секции/позиции/тексту и записал отдельный `repair_system_test_v2_remediation` audit event. Финальный повторный read-back подтвердил 6/6 links/feedback без дополнительных записей.
 - Production flags не менялись. Service-role credentials не сериализуются и не логируются.
-- PERF-012 индексы и PERF-015 durable scoring queue остаются в ранее принятом состоянии; `ASSESSMENT_ASYNC_SCORING_V2` по умолчанию выключен.
+- PERF-012 индексы и PERF-015 durable scoring queue остаются в ранее принятом состоянии; `ASSESSMENT_ASYNC_SCORING` (ранее `ASSESSMENT_ASYNC_SCORING_V2`) по умолчанию выключен.
 
 ### Проверки (Scoring V2)
 

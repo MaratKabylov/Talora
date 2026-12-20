@@ -30,7 +30,7 @@ export async function completeAssessmentSessionV2(input: CompletionRequest): Pro
   if (result.status === "next") return { status: "redirect", redirectTo: result.nextSessionId ? `${root}/test/${result.nextSessionId}` : root };
   if (result.status === "finished") return { status: "redirect", redirectTo: `${root}/complete` };
   if (result.status !== "ready") return { status: "redirect", redirectTo: root };
-  if (process.env.ASSESSMENT_ASYNC_SCORING_V2 === "true") {
+  if (process.env.ASSESSMENT_ASYNC_SCORING === "true") {
     const queued = await enqueueAssessmentScoring({
       invitationId: result.invitationId,
       parentId: result.ownerId,
