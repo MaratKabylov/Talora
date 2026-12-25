@@ -12,11 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireCompanyContext } from "@/lib/auth/context";
 import {
   APPLICATION_STATUS_VALUES,
-  RECOMMENDATION_VALUES,
-  RISK_LEVEL_VALUES,
   canManageCandidates,
 } from "@/lib/candidates/constants";
 import { getJobComparisonData } from "@/lib/comparison/data";
+import { parseComparisonSort } from "@/lib/comparison/pagination";
 import { JOB_STATUS_LABELS } from "@/lib/jobs/constants";
 
 type JobCompareParams = Promise<{ id: string }>;
@@ -24,18 +23,12 @@ type JobCompareSearchParams = Promise<{
   cursor?: string;
   error?: string;
   message?: string;
-  recommendation?: string;
-  risk?: string;
   sort?: string;
   status?: string;
 }>;
 
 function validFilter<T extends string>(value: string | undefined, values: readonly T[]) {
   return values.includes(value as T) ? value ?? "" : "";
-}
-
-function formatAverage(value: number | null) {
-  return value === null ? "-" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
 }
 
 export default async function JobComparePage({
@@ -49,16 +42,13 @@ export default async function JobComparePage({
   const { id } = await params;
   const query = await searchParams;
   const filters: ComparisonFilters = {
-    recommendation: validFilter(query.recommendation, RECOMMENDATION_VALUES),
-    riskLevel: validFilter(query.risk, RISK_LEVEL_VALUES),
-    sort: query.sort === "fit_asc" ? "fit_asc" : "fit_desc",
+    sort: parseComparisonSort(query.sort),
     status: validFilter(query.status, APPLICATION_STATUS_VALUES),
   };
   const data = await getJobComparisonData(context.activeCompany.id, id, filters, query.cursor);
   if (!data) notFound();
   const applications = data.applications;
-  const nextParams = new URLSearchParams({ status: filters.status, recommendation: filters.recommendation,
-    risk: filters.riskLevel, sort: filters.sort });
+  const nextParams = new URLSearchParams({ status: filters.status, sort: filters.sort });
   const firstHref = `/dashboard/jobs/${id}/compare?${nextParams}`;
   if (data.nextCursor) nextParams.set("cursor", data.nextCursor);
   const nextHref = `/dashboard/jobs/${id}/compare?${nextParams}`;
@@ -88,7 +78,7 @@ export default async function JobComparePage({
 
       <FeedbackMessage error={query.error} message={query.message} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardDescription>Всего кандидатов</CardDescription>
@@ -103,12 +93,6 @@ export default async function JobComparePage({
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Средний fit score</CardDescription>
-            <CardTitle>{formatAverage(data.summary.averageFitScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
             <CardDescription>В шорт-листе</CardDescription>
             <CardTitle>{data.summary.shortlistedCount}</CardTitle>
           </CardHeader>
@@ -119,11 +103,11 @@ export default async function JobComparePage({
         <CardHeader>
           <CardTitle>Фильтры и сортировка</CardTitle>
           <CardDescription>
-            По умолчанию кандидаты отсортированы по соответствию вакансии, от высокого fit score к низкому.
+            По умолчанию сначала показаны те, кто завершил оценку последним. Можно упорядочить по результату одного теста.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
-          <ComparisonFilterForm filters={filters} jobId={data.job.id} />
+          <ComparisonFilterForm filters={filters} jobId={data.job.id} tests={data.tests} />
         </CardContent>
       </Card>
 
@@ -139,6 +123,7 @@ export default async function JobComparePage({
             applications={applications}
             jobId={data.job.id}
             mayManage={canManageCandidates(context.activeCompany.role)}
+            tests={data.tests}
           />
           <div className="mt-4 flex gap-3">
             {query.cursor ? <Link className={buttonVariants({ variant: "outline" })} href={firstHref}>К началу</Link> : null}

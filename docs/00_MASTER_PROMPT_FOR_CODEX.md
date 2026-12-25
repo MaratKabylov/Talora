@@ -1,5 +1,7 @@
 # MASTER PROMPT FOR CODEX — HR Assessment SaaS MVP
 
+> **Изменено 2026-12-25.** Общий балл пакета, `fit_score`, рекомендации и фиксированный список компетенций отменены. Действуют `docs/40_SCORING_REBUILD_PLAN.md` и `docs/41_SCORING_CONTRACT.md`; при расхождении они важнее этого документа.
+
 Ты senior full-stack engineer и product-minded architect. Работай в существующем проекте или создай новый проект, если репозиторий пустой.
 
 ## Цель продукта

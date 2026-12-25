@@ -55,28 +55,8 @@ export type JobStatus = (typeof JOB_STATUS_VALUES)[number];
 export type EmploymentType = (typeof EMPLOYMENT_TYPE_VALUES)[number];
 export type CompetencyKey = (typeof COMPETENCIES)[number]["key"];
 
-export const MOTIVATION_COMPETENCIES = COMPETENCIES.filter((competency) =>
-  isLegacyMotivationDimension(competency.key),
-);
-
-export const FIT_COMPETENCIES = COMPETENCIES.filter(
-  (competency) => !isLegacyMotivationDimension(competency.key),
-);
-
-export const MOTIVATION_9_COMPETENCIES = MOTIVATION_COMPETENCIES.filter(
-  (competency) => competency.key !== "motivation_structure",
-);
-
-const MOTIVATION_9_KEYS = new Set<CompetencyKey>(
-  MOTIVATION_9_COMPETENCIES.map((competency) => competency.key),
-);
-
 export function isMotivationCompetencyKey(key: string) {
   return isLegacyMotivationDimension(key);
-}
-
-export function isMotivation9CompetencyKey(key: CompetencyKey) {
-  return MOTIVATION_9_KEYS.has(key);
 }
 
 export function canManageJobs(role: CompanyRole) {

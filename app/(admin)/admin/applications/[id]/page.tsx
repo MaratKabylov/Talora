@@ -13,12 +13,7 @@ import {
 } from "@/lib/admin/constants";
 import { requirePlatformContext } from "@/lib/admin/context";
 import { getAdminApplicationDetail } from "@/lib/admin/data";
-import {
-  APPLICATION_STATUS_LABELS,
-  RECOMMENDATION_LABELS,
-  RISK_LEVEL_LABELS,
-} from "@/lib/candidates/constants";
-import { COMPETENCIES } from "@/lib/jobs/constants";
+import { APPLICATION_STATUS_LABELS } from "@/lib/candidates/constants";
 import { renderStructuredAnswer } from "@/lib/answers/render-structured-answer";
 
 type Params = Promise<{ id: string }>;
@@ -168,7 +163,6 @@ export default async function AdminApplicationPage({
   }
 
   const candidate = data.application.candidate;
-  const competencies = new Map(COMPETENCIES.map((item) => [item.key, item.label]));
 
   return (
     <div className="space-y-6">
@@ -190,40 +184,10 @@ export default async function AdminApplicationPage({
         Персональные данные и ответы отображаются только для служебной проверки.
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card><CardHeader><CardDescription>Overall score</CardDescription><CardTitle className="text-3xl">{data.application.overall_score ?? "-"}%</CardTitle></CardHeader></Card>
-        <Card><CardHeader><CardDescription>Fit score</CardDescription><CardTitle className="text-3xl">{data.application.fit_score ?? "-"}%</CardTitle></CardHeader></Card>
-        <Card><CardHeader><CardDescription>Рекомендация</CardDescription><CardTitle>{data.application.recommendation ? RECOMMENDATION_LABELS[data.application.recommendation] ?? data.application.recommendation : "-"}</CardTitle></CardHeader></Card>
-        <Card><CardHeader><CardDescription>Статус / риск</CardDescription><CardTitle>{APPLICATION_STATUS_LABELS[data.application.status as keyof typeof APPLICATION_STATUS_LABELS] ?? data.application.status}</CardTitle><p className="text-sm text-muted-foreground">{data.application.risk_level ? RISK_LEVEL_LABELS[data.application.risk_level] ?? data.application.risk_level : "Нет риска"}</p></CardHeader></Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Компетенции</CardTitle></CardHeader>
-          <CardContent className="space-y-3 pt-6">
-            {data.competencies.map((score) => (
-              <div className="flex justify-between gap-3 text-sm" key={score.competency_key}>
-                <span>{competencies.get(score.competency_key as never) ?? score.competency_key}</span>
-                <span className={score.is_below_minimum ? "text-destructive" : "text-muted-foreground"}>
-                  {score.percentage ?? "-"}%
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Риски</CardTitle></CardHeader>
-          <CardContent className="space-y-3 pt-6">
-            {data.risks.length === 0 ? <p className="text-sm text-muted-foreground">Риски не зафиксированы.</p> : null}
-            {data.risks.map((risk) => (
-              <div className="rounded-md border p-3 text-sm" key={risk.id}>
-                <p className="font-medium">{risk.title}</p>
-                <p className="mt-1 text-muted-foreground">{risk.description}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
+      <p className="text-sm">
+        Статус: {APPLICATION_STATUS_LABELS[data.application.status as keyof typeof APPLICATION_STATUS_LABELS] ?? data.application.status}
+        {data.application.requires_review ? " / нужна проверка" : ""}
+      </p>
 
       <Card>
         <CardHeader>
@@ -236,7 +200,7 @@ export default async function AdminApplicationPage({
             return (
               <details className="rounded-lg border p-4" key={session.id}>
                 <summary className="cursor-pointer font-medium">
-                  {version?.title ?? "Тест"} / {session.status} / {session.percentage ?? "-"}%
+                  {version?.title ?? "Тест"} / {session.status}{session.percentage === null ? "" : ` / ${session.percentage}%`}
                 </summary>
                 <div className="mt-4 space-y-4">
                   {(session.candidate_answers ?? []).length === 0 ? (

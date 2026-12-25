@@ -44,11 +44,9 @@ export type ScoringSessionRecord = {
 };
 
 export type ScoringPackageTestRecord = {
-  contributes_to_overall?: boolean | null;
   is_required: boolean;
   passing_score: number | null;
   test_version_id: string;
-  weight: number;
 };
 
 export type ScoringOptionRecord = {

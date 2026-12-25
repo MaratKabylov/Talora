@@ -45,20 +45,6 @@ export function buildAssessmentHighlights(
           title: "Относительные приоритеты",
         });
       }
-    } else if (group.key === "work_competencies") {
-      highlights.push({
-        group: group.key,
-        text: `Наиболее выражены: ${names(ranked.slice(0, 2))}.`,
-        title: "Рабочие компетенции",
-      });
-      const failed = ranked.filter((dimension) => dimension.threshold?.status === "failed").slice(0, 2);
-      if (failed.length > 0) {
-        highlights.push({
-          group: group.key,
-          text: `Ниже обязательного минимума: ${names(failed)}.`,
-          title: "Обязательные минимумы",
-        });
-      }
     } else if (group.key === "cognitive") {
       highlights.push({
         group: group.key,

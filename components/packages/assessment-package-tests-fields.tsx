@@ -3,16 +3,10 @@
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import type {
   AssessmentPackageTest,
   PublishedTestVersionOption,
 } from "@/lib/packages/data";
-import {
-  initialPackageTestOverallChoice,
-  packageTestRowState,
-  type PackageTestOverallChoice,
-} from "@/lib/packages/overall-contribution";
 
 function formatDuration(value: number | null) {
   return value ? `${value} мин.` : "-";
@@ -30,18 +24,8 @@ function PackageTestRow({
   version: PublishedTestVersionOption;
 }) {
   const [included, setIncluded] = useState(Boolean(selected));
-  const [overallChoice, setOverallChoice] = useState<PackageTestOverallChoice>(() =>
-    initialPackageTestOverallChoice({
-      existing: selected?.contributesToOverall,
-      resultShape: version.resultShape,
-    }),
-  );
-  const state = packageTestRowState({
-    disabled,
-    included,
-    overallChoice,
-    resultShape: version.resultShape,
-  });
+  const fieldsDisabled = disabled || !included;
+  const isProfile = version.resultShape === "profile";
   const inputSuffix = version.versionId;
 
   return (
@@ -73,7 +57,7 @@ function PackageTestRow({
         <Input
           className="h-9"
           defaultValue={selected?.orderIndex ?? index}
-          disabled={state.fieldsDisabled}
+          disabled={fieldsDisabled}
           min="0"
           name={`order_${inputSuffix}`}
           step="1"
@@ -83,41 +67,8 @@ function PackageTestRow({
       <td className="px-4 py-2">
         <Input
           className="h-9"
-          defaultValue={selected?.contributesToOverall ? selected.weightPercent : ""}
-          disabled={state.weightDisabled}
-          max="100"
-          min="0"
-          name={`weight_${inputSuffix}`}
-          placeholder="0"
-          step="0.01"
-          type="number"
-        />
-        {included && overallChoice === "false" ? (
-          <p className="mt-1 text-xs text-muted-foreground">Не участвует в общем балле</p>
-        ) : null}
-      </td>
-      <td className="px-4 py-2">
-        <Select
-          className="h-9"
-          disabled={state.fieldsDisabled}
-          name={`overall_${inputSuffix}`}
-          onChange={(event) => setOverallChoice(event.target.value as PackageTestOverallChoice)}
-          required={state.overallRequired}
-          title="Участвует в расчёте общего балла"
-          value={overallChoice}
-        >
-          <option disabled value="">
-            Выберите
-          </option>
-          <option value="true">Участвует</option>
-          <option value="false">Не участвует</option>
-        </Select>
-      </td>
-      <td className="px-4 py-2">
-        <Input
-          className="h-9"
           defaultValue={selected?.passingScore ?? ""}
-          disabled={state.fieldsDisabled}
+          disabled={fieldsDisabled || isProfile}
           max="100"
           min="0"
           name={`passing_${inputSuffix}`}
@@ -125,12 +76,15 @@ function PackageTestRow({
           step="0.01"
           type="number"
         />
+        {isProfile ? (
+          <p className="mt-1 text-xs text-muted-foreground">У профиля нет процента</p>
+        ) : null}
       </td>
       <td className="px-4 py-3 text-center">
         <input
           className="size-4 rounded border-input accent-primary"
           defaultChecked={selected?.isRequired ?? true}
-          disabled={state.fieldsDisabled}
+          disabled={fieldsDisabled}
           name={`required_${inputSuffix}`}
           type="checkbox"
         />
@@ -162,15 +116,13 @@ export function AssessmentPackageTestsFields({
 
   return (
     <div className="overflow-x-auto rounded-lg border">
-      <table className="min-w-[1080px] w-full text-sm">
+      <table className="min-w-[800px] w-full text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>
             <th className="w-24 px-4 py-3 text-center font-medium">Включить</th>
             <th className="px-4 py-3 font-medium">Тест</th>
             <th className="w-28 px-4 py-3 font-medium">Порядок</th>
-            <th className="w-32 px-4 py-3 font-medium">Вес, %</th>
-            <th className="w-32 px-4 py-3 text-center font-medium">В overall</th>
-            <th className="w-32 px-4 py-3 font-medium">Проходной, %</th>
+            <th className="w-40 px-4 py-3 font-medium">Минимум, %</th>
             <th className="w-32 px-4 py-3 text-center font-medium">Обязателен</th>
           </tr>
         </thead>
@@ -210,9 +162,7 @@ export function AssessmentPackageTestsSummary({
           <tr>
             <th className="px-4 py-3 font-medium">Тест</th>
             <th className="px-4 py-3 font-medium">Порядок</th>
-            <th className="px-4 py-3 font-medium">Вес</th>
-            <th className="px-4 py-3 font-medium">Overall</th>
-            <th className="px-4 py-3 font-medium">Проходной</th>
+            <th className="px-4 py-3 font-medium">Минимум</th>
             <th className="px-4 py-3 font-medium">Обязателен</th>
           </tr>
         </thead>
@@ -226,10 +176,6 @@ export function AssessmentPackageTestsSummary({
                 </p>
               </td>
               <td className="px-4 py-3">{test.orderIndex}</td>
-              <td className="px-4 py-3">{test.weightPercent}%</td>
-              <td className="px-4 py-3">
-                {test.contributesToOverall ? "Участвует" : "Не участвует в общем балле"}
-              </td>
               <td className="px-4 py-3">{test.passingScore === null ? "-" : `${test.passingScore}%`}</td>
               <td className="px-4 py-3">{test.isRequired ? "Да" : "Нет"}</td>
             </tr>

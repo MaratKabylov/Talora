@@ -95,7 +95,7 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
     report.fixtures = { company, template, version, section, package: pkg, scopes: [] };
     await save();
 
-    progress("Creating scoring fixture with one weighted competency and all-correct answers");
+    progress("Creating scoring fixture with all-correct answers");
     await insert("test_templates", { id: template, company_id: company, title: `${source.prefix} scoring route`, is_system: false });
     await insert("test_versions", { id: version, test_template_id: template, title: `${source.prefix} scoring route`, version_number: 1,
       status: "draft", duration_minutes: 60, settings_json: { presentationMode: "section", captureQuestionTime: true } });
@@ -108,7 +108,7 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
     await insert("answer_options", options);
     dataOf(await service.from("test_versions").update({ status: "published" }).eq("id", version).eq("status", "draft"), "publish-fixture");
     await insert("assessment_packages", { id: pkg, company_id: company, title: `${source.prefix} scoring package` });
-    await insert("assessment_package_tests", { package_id: pkg, test_version_id: version, order_index: 0, weight: 1, is_required: true });
+    await insert("assessment_package_tests", { package_id: pkg, test_version_id: version, order_index: 0, is_required: true });
 
     const answers = questions.map((question, n) => ({
       answer: { selectedOptionId: options[n * 4].id },
@@ -128,9 +128,6 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
       const invitationTable = employee ? "employee_assessment_invitations" : "invitations";
       const ownerTable = employee ? "employee_assessment_participants" : "candidate_applications";
       const resultTable = employee ? "employee_assessment_test_results" : "test_results";
-      const summaryTable = employee ? "employee_assessment_competency_summary" : "application_competency_summary";
-      const reportTable = employee ? "employee_assessment_reports" : "candidate_reports";
-      const summaryParent = employee ? "participant_id" : "application_id";
       const routeType = employee ? "employee" : "candidate";
 
       report.fixtures.scopes.push({ scope, person, context, owner, session, invitation });
@@ -139,8 +136,6 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
         email: `perf-${person}@example.invalid` });
       await insert(employee ? "employee_assessments" : "jobs", { id: context, company_id: company,
         title: `${source.prefix} scoring ${scope}`, assessment_package_id: pkg });
-      await insert(employee ? "employee_assessment_competency_weights" : "job_competency_weights",
-        { company_id: company, [contextColumn]: context, competency_key: "communication", weight: 1, minimum_score: null, is_required: true });
       await insert(ownerTable, { id: owner, company_id: company, [personColumn]: person, [contextColumn]: context, status: "in_progress" });
       invitations.push({ id: invitation, table: invitationTable });
       await insert(invitationTable, { id: invitation, company_id: company, [ownerColumn]: owner, [personColumn]: person,
@@ -155,8 +150,8 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
       const saved = dataOf(await service.rpc("save_assessment_section_v2", { ...base, p_section_id: section, p_answers: answers, p_direction: "next" }), `${scope}-save-section`);
       check(`${scope}:section-saved`, saved.status === "active");
 
-      const before = dataOf(await service.from(ownerTable).select("status,current_stage,overall_score,fit_score,scoring_revision").eq("id", owner).single(), `${scope}-before`);
-      check(`${scope}:before-unscored`, before.status === "in_progress" && before.scoring_revision === 0 && before.overall_score === null && before.fit_score === null);
+      const before = dataOf(await service.from(ownerTable).select("status,current_stage,scoring_revision").eq("id", owner).single(), `${scope}-before`);
+      check(`${scope}:before-unscored`, before.status === "in_progress" && before.scoring_revision === 0);
 
       const completion = await postCompletion(baseUrl, { assessmentType: routeType, token, sessionId: session, clientId, deviceId });
       report.metrics.push({ scope, route: "/api/assessment/complete", durationMs: completion.durationMs, status: completion.status });
@@ -189,13 +184,11 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
         check(`${scope}:route-redirect-complete`, completion.payload?.status === "redirect" && String(completion.payload.redirectTo ?? "").endsWith("/complete"));
       }
 
-      const [ownerAfter, invitationAfter, sessionAfter, resultRows, summaryRows, reportRows, dimensionRows] = await Promise.all([
-        service.from(ownerTable).select("status,current_stage,completed_at,overall_score,fit_score,recommendation,risk_level,requires_review,scoring_revision").eq("id", owner).single(),
+      const [ownerAfter, invitationAfter, sessionAfter, resultRows, dimensionRows] = await Promise.all([
+        service.from(ownerTable).select("status,current_stage,completed_at,requires_review,scoring_revision").eq("id", owner).single(),
         service.from(invitationTable).select("status,expires_at").eq("id", invitation).single(),
         service.from(sessionTable).select("status,score,max_score,percentage,completed_at").eq("id", session).single(),
         service.from(resultTable).select("session_id,raw_score,max_score,percentage,level,requires_review,scoring_revision").eq("session_id", session),
-        service.from(summaryTable).select("competency_key,score,max_score,percentage,weighted_score,is_below_minimum").eq(summaryParent, owner),
-        service.from(reportTable).select("overall_score,fit_score,recommendation").eq(summaryParent, owner),
         employee
           ? service.from("employee_assessment_dimension_scores")
               .select("participant_id,session_id,test_version_id,dimension_id,dimension_key,group_key,title,percentage,interpretation_direction,assessment_domain,source_type,display_order,scoring_revision")
@@ -206,35 +199,27 @@ export async function runScoringAcceptance(env, sourcePath, baseUrl, progress = 
       const invitationData = dataOf(invitationAfter, `${scope}-invitation-after`);
       const sessionData = dataOf(sessionAfter, `${scope}-session-after`);
       const results = dataOf(resultRows, `${scope}-results`);
-      const summaries = dataOf(summaryRows, `${scope}-summaries`);
-      const reports = dataOf(reportRows, `${scope}-reports`);
       const dimensions = dataOf(dimensionRows, `${scope}-dimensions`);
 
       check(`${scope}:owner-completed`, ownerData.status === "completed" && ownerData.current_stage === "assessment_completed" && ownerData.completed_at);
-      check(`${scope}:scores-persisted`, asNumber(ownerData.overall_score) === 100 && asNumber(ownerData.fit_score) === 100 && ownerData.scoring_revision === 1);
+      check(`${scope}:scores-persisted`, ownerData.requires_review === false && ownerData.scoring_revision === 1);
       check(`${scope}:invitation-completed`, invitationData.status === "completed");
       check(`${scope}:session-scored`, sessionData.status === "completed" && asNumber(sessionData.score) === 20 && asNumber(sessionData.max_score) === 20 && asNumber(sessionData.percentage) === 100);
       check(`${scope}:result-row`, results.length === 1 && asNumber(results[0].raw_score) === 20 && asNumber(results[0].max_score) === 20 &&
         asNumber(results[0].percentage) === 100 && results[0].scoring_revision === 1 && results[0].requires_review === false);
-      check(`${scope}:summary-row`, summaries.length === 1 && summaries[0].competency_key === "communication" &&
-        asNumber(summaries[0].percentage) === 100 && asNumber(summaries[0].weighted_score) === 100 && summaries[0].is_below_minimum === false);
-      check(`${scope}:report-row`, reports.length === 1 && asNumber(reports[0].overall_score) === 100 && asNumber(reports[0].fit_score) === 100);
       if (employee) {
         check(`${scope}:dimension-row`, dimensions.length === 1 && dimensions[0].participant_id === owner &&
           dimensions[0].session_id === session && dimensions[0].test_version_id === version &&
-          dimensions[0].dimension_id === "legacy:work_competencies:communication" &&
-          dimensions[0].dimension_key === "communication" && dimensions[0].group_key === "work_competencies" &&
+          dimensions[0].dimension_key === "criterion_total" && dimensions[0].source_type === "criterion" &&
           asNumber(dimensions[0].percentage) === 100 && dimensions[0].interpretation_direction === "higher_better" &&
-          dimensions[0].assessment_domain === "behavior" && dimensions[0].source_type === "legacy_competency" &&
           dimensions[0].scoring_revision === 1);
       }
 
       const retry = await postCompletion(baseUrl, { assessmentType: routeType, token, sessionId: session, clientId, deviceId });
       report.metrics.push({ scope, route: "/api/assessment/complete:retry", durationMs: retry.durationMs, status: retry.status });
       check(`${scope}:route-retry-200`, retry.status === 200);
-      const ownerRetry = dataOf(await service.from(ownerTable).select("status,scoring_revision,overall_score,fit_score").eq("id", owner).single(), `${scope}-owner-retry`);
-      check(`${scope}:retry-idempotent`, ownerRetry.status === "completed" && ownerRetry.scoring_revision === 1 &&
-        asNumber(ownerRetry.overall_score) === 100 && asNumber(ownerRetry.fit_score) === 100);
+      const ownerRetry = dataOf(await service.from(ownerTable).select("status,scoring_revision").eq("id", owner).single(), `${scope}-owner-retry`);
+      check(`${scope}:retry-idempotent`, ownerRetry.status === "completed" && ownerRetry.scoring_revision === 1);
       await save();
     }
 

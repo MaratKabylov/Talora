@@ -41,14 +41,9 @@ function thresholdLabel(dimension: AssessmentDimensionResult) {
     return null;
   }
   const value = dimension.threshold.value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
-  if (dimension.threshold.kind === "test_passing_score") {
-    return dimension.threshold.status === "passed"
-      ? `Проходной балл достигнут (≥ ${value}%)`
-      : `Ниже проходного балла (${value}%)`;
-  }
   return dimension.threshold.status === "passed"
-    ? `Обязательный минимум выполнен (≥ ${value}%)`
-    : `Ниже обязательного минимума (${value}%)`;
+    ? `Минимум достигнут (≥ ${value}%)`
+    : `Ниже минимума (${value}%)`;
 }
 
 function normMetricLabel(metric: NonNullable<AssessmentDimensionResult["norm"]>["metric"]) {

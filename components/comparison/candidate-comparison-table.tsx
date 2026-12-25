@@ -1,57 +1,30 @@
 import Link from "next/link";
 
+import { ComparisonScore, ComparisonSortSelect } from "@/components/comparison/test-score-columns";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { addApplicationToShortlistAction } from "@/lib/comparison/actions";
 import type { ComparisonCandidate } from "@/lib/comparison/data";
+import type { ComparisonSort, ComparisonTestColumn } from "@/lib/comparison/pagination";
 import {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_VALUES,
-  RECOMMENDATION_LABELS,
-  RECOMMENDATION_VALUES,
-  RISK_LEVEL_LABELS,
-  RISK_LEVEL_VALUES,
 } from "@/lib/candidates/constants";
-import { COMPETENCIES, type CompetencyKey } from "@/lib/jobs/constants";
 
 export type ComparisonFilters = {
-  recommendation: string;
-  riskLevel: string;
-  sort: "fit_asc" | "fit_desc";
+  sort: ComparisonSort;
   status: string;
 };
 
-const DISPLAY_COMPETENCY_KEYS: CompetencyKey[] = [
-  "learning_ability",
-  "attention_to_detail",
-  "logical_reasoning",
-  "work_behavior",
-  "communication",
-];
-
-const COMPETENCY_LABELS = new Map(
-  COMPETENCIES.map((competency) => [competency.key, competency.label]),
-);
-
 function formatDate(value: string | null) {
   return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "-";
-}
-
-function formatScore(value: number | null | undefined) {
-  return value === null || value === undefined
-    ? "-"
-    : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
 }
 
 function hasReport(application: ComparisonCandidate) {
   return (
     application.status === "completed" ||
     application.status === "shortlisted" ||
-    application.overallScore !== null ||
-    application.fitScore !== null ||
-    application.motivationFit !== null ||
-    application.behaviorFit !== null ||
-    application.compositeScore !== null ||
+    Object.keys(application.scores).length > 0 ||
     application.requiresReview
   );
 }
@@ -59,37 +32,20 @@ function hasReport(application: ComparisonCandidate) {
 export function ComparisonFilterForm({
   filters,
   jobId,
+  tests,
 }: {
   filters: ComparisonFilters;
   jobId: string;
+  tests: ComparisonTestColumn[];
 }) {
   return (
-    <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-      <Select defaultValue={filters.sort} name="sort">
-        <option value="fit_desc">Fit score: сначала высокий</option>
-        <option value="fit_asc">Fit score: сначала низкий</option>
-      </Select>
+    <form className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <ComparisonSortSelect sort={filters.sort} tests={tests} />
       <Select defaultValue={filters.status} name="status">
         <option value="">Все статусы</option>
         {APPLICATION_STATUS_VALUES.map((status) => (
           <option key={status} value={status}>
             {APPLICATION_STATUS_LABELS[status]}
-          </option>
-        ))}
-      </Select>
-      <Select defaultValue={filters.recommendation} name="recommendation">
-        <option value="">Все рекомендации</option>
-        {RECOMMENDATION_VALUES.map((recommendation) => (
-          <option key={recommendation} value={recommendation}>
-            {RECOMMENDATION_LABELS[recommendation]}
-          </option>
-        ))}
-      </Select>
-      <Select defaultValue={filters.riskLevel} name="risk">
-        <option value="">Все риски</option>
-        {RISK_LEVEL_VALUES.map((risk) => (
-          <option key={risk} value={risk}>
-            {RISK_LEVEL_LABELS[risk]}
           </option>
         ))}
       </Select>
@@ -109,10 +65,12 @@ export function CandidateComparisonTable({
   applications,
   jobId,
   mayManage,
+  tests,
 }: {
   applications: ComparisonCandidate[];
   jobId: string;
   mayManage: boolean;
+  tests: ComparisonTestColumn[];
 }) {
   if (applications.length === 0) {
     return (
@@ -124,24 +82,15 @@ export function CandidateComparisonTable({
 
   return (
     <div className="overflow-x-auto rounded-lg border">
-      <table className="min-w-[1580px] w-full text-sm">
+      <table className="min-w-[900px] w-full text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>
             <th className="px-4 py-3 font-medium">Кандидат</th>
             <th className="px-4 py-3 font-medium">Дата прохождения</th>
             <th className="px-4 py-3 font-medium">Статус</th>
-            <th className="px-4 py-3 font-medium">Overall</th>
-            <th className="px-4 py-3 font-medium">Fit</th>
-            <th className="px-4 py-3 font-medium">Motivation Fit</th>
-            <th className="px-4 py-3 font-medium">Behavior Fit</th>
-            <th className="px-4 py-3 font-medium">Composite</th>
-            {DISPLAY_COMPETENCY_KEYS.map((key) => (
-              <th className="px-4 py-3 font-medium" key={key}>
-                {COMPETENCY_LABELS.get(key)}
-              </th>
+            {tests.map((test) => (
+              <th className="px-4 py-3 font-medium" key={test.id}>{test.title}</th>
             ))}
-            <th className="px-4 py-3 font-medium">Риск</th>
-            <th className="px-4 py-3 font-medium">Рекомендация</th>
             <th className="px-4 py-3 text-right font-medium">Действия</th>
           </tr>
         </thead>
@@ -158,28 +107,11 @@ export function CandidateComparisonTable({
                   {APPLICATION_STATUS_LABELS[application.status]}
                 </span>
               </td>
-              <td className="px-4 py-3">{formatScore(application.overallScore)}</td>
-              <td className="px-4 py-3 font-medium">{formatScore(application.fitScore)}</td>
-              <td className="px-4 py-3">{formatScore(application.motivationFit)}</td>
-              <td className="px-4 py-3">{formatScore(application.behaviorFit)}</td>
-              <td className="px-4 py-3 font-medium">{formatScore(application.compositeScore)}</td>
-              {DISPLAY_COMPETENCY_KEYS.map((key) => (
-                <td className="px-4 py-3" key={key}>
-                  {formatScore(application.competencies[key])}
+              {tests.map((test) => (
+                <td className="px-4 py-3" key={test.id}>
+                  <ComparisonScore score={application.scores[test.id]} />
                 </td>
               ))}
-              <td className="px-4 py-3">
-                {application.riskLevel ? RISK_LEVEL_LABELS[application.riskLevel] : "-"}
-              </td>
-              <td className="px-4 py-3">
-                {application.requiresReview
-                  ? RECOMMENDATION_LABELS.requires_review
-                  : application.recommendation && application.recommendation in RECOMMENDATION_LABELS
-                    ? RECOMMENDATION_LABELS[
-                        application.recommendation as keyof typeof RECOMMENDATION_LABELS
-                      ]
-                    : application.recommendation ?? "-"}
-              </td>
               <td className="px-4 py-3">
                 <div className="flex flex-wrap justify-end gap-2">
                   <Link

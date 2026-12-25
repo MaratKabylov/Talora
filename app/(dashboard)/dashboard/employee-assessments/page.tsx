@@ -17,10 +17,6 @@ type EmployeeAssessmentsSearchParams = Promise<ListParams & {
   message?: string;
 }>;
 
-function formatScore(value: number | null) {
-  return value === null ? "-" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
-}
-
 export default async function EmployeeAssessmentsPage({
   searchParams,
 }: {
@@ -82,7 +78,6 @@ export default async function EmployeeAssessmentsPage({
                     <th className="px-4 py-3 font-medium">Статус</th>
                     <th className="px-4 py-3 font-medium">Пакет</th>
                     <th className="px-4 py-3 font-medium">Участники</th>
-                    <th className="px-4 py-3 font-medium">Средний fit</th>
                     <th className="px-4 py-3 text-right font-medium">Действия</th>
                   </tr>
                 </thead>
@@ -104,7 +99,6 @@ export default async function EmployeeAssessmentsPage({
                       <td className="px-4 py-3">
                         {assessment.invitedCount} / завершили {assessment.completedCount}
                       </td>
-                      <td className="px-4 py-3">{formatScore(assessment.averageFitScore)}</td>
                       <td className="px-4 py-3 text-right">
                         <Link
                           className={buttonVariants({ size: "sm", variant: "outline" })}

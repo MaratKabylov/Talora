@@ -7,6 +7,8 @@ import { comparisonPage, DEFAULT_COMPARISON_FILTERS } from "../lib/comparison/pa
 const read = (name: string) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
 const id = (n: number) => `fa100000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const migration = read("20260909140000_dashboard_list_read_models");
+const stageA = read("20261225120000_scoring_rebuild_package_level");
+const stageAViews = stageA.slice(stageA.indexOf("-- 8. Read models"), stageA.indexOf("-- 9. Comparison rows"));
 
 test("list views execute production DDL and SELECT policies with caller RLS", async (t) => {
   const db = new PGlite();
@@ -58,13 +60,19 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
       returns boolean language sql stable as $$ select public.is_company_member(company)
         and target::text = current_setting('test.granted_package', true) $$;`);
     await db.exec(read("20260909160000_dashboard_list_pagination"));
+    // The final view definitions replace the ones that averaged Fit scores.
+    await db.exec(`drop view public.job_comparison_summary; drop view public.employee_assessment_list;
+      alter table public.test_sessions add column package_order_index integer;
+      alter table public.employee_assessment_sessions add column package_order_index integer;
+      alter table public.test_versions add column if not exists result_shape text;`);
+    await db.exec(stageAViews);
     const paginationChecks = (await db.query<{ check_name: string; passed: boolean }>(readFileSync(
       new URL("../supabase/verification/dashboard_list_pagination.sql", import.meta.url), "utf8"))).rows;
     assert.equal(paginationChecks.length, 13);
     assert.deepEqual(paginationChecks.filter(row => !row.passed), []);
     const verification = readFileSync(new URL("../supabase/verification/dashboard_list_read_models.sql", import.meta.url), "utf8");
     const verificationRows = (await db.query<{ check_name: string; passed: boolean }>(verification)).rows;
-    assert.equal(verificationRows.length, 19);
+    assert.equal(verificationRows.length, 23);
     assert.deepEqual(verificationRows.filter(row => !row.passed), []);
     const combinedResults = await db.exec(readFileSync(
       new URL("../supabase/verification/performance_remote_acceptance.sql", import.meta.url), "utf8"));
@@ -73,7 +81,7 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
       indexes: { is_valid: boolean; is_ready: boolean }[]; server_version: string;
     } | undefined;
     assert.ok(combined);
-    assert.equal(combined.perf010_checks.length, 19); assert.equal(combined.perf011_checks.length, 13);
+    assert.equal(combined.perf010_checks.length, 23); assert.equal(combined.perf011_checks.length, 13);
     assert.ok([...combined.perf010_checks, ...combined.perf011_checks].every(check => check.passed));
     assert.ok(combined.indexes.length > 0 && combined.indexes.every(index => index.is_valid && index.is_ready));
     assert.ok(combined.server_version);
@@ -93,16 +101,16 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
         ('${id(50)}','${id(1)}','One','one@example.test','Engineering','Developer'),
         ('${id(51)}','${id(1)}','Two','two@example.test','Engineering','Developer'),
         ('${id(52)}','${id(2)}','Other','other@example.test','Private','Private');
-      insert into employee_assessment_participants(id,company_id,employee_assessment_id,employee_id,status,fit_score) values
-        ('${id(60)}','${id(1)}','${id(40)}','${id(50)}','completed',80),
-        ('${id(61)}','${id(1)}','${id(40)}','${id(51)}','invited',null),
-        ('${id(62)}','${id(2)}','${id(41)}','${id(52)}','completed',10);
+      insert into employee_assessment_participants(id,company_id,employee_assessment_id,employee_id,status) values
+        ('${id(60)}','${id(1)}','${id(40)}','${id(50)}','completed'),
+        ('${id(61)}','${id(1)}','${id(40)}','${id(51)}','invited'),
+        ('${id(62)}','${id(2)}','${id(41)}','${id(52)}','completed');
       insert into jobs(id,company_id,title) values ('${id(70)}','${id(1)}','Own'),('${id(71)}','${id(2)}','Other');
       insert into candidates(id,full_name) values ('${id(80)}','One'),('${id(81)}','Two'),('${id(82)}','Other');
-      insert into candidate_applications(id,company_id,job_id,candidate_id,status,fit_score) values
-        ('${id(90)}','${id(1)}','${id(70)}','${id(80)}','completed',60),
-        ('${id(91)}','${id(1)}','${id(70)}','${id(81)}','shortlisted',80),
-        ('${id(92)}','${id(2)}','${id(71)}','${id(82)}','completed',10);
+      insert into candidate_applications(id,company_id,job_id,candidate_id,status) values
+        ('${id(90)}','${id(1)}','${id(70)}','${id(80)}','completed'),
+        ('${id(91)}','${id(1)}','${id(70)}','${id(81)}','shortlisted'),
+        ('${id(92)}','${id(2)}','${id(71)}','${id(82)}','completed');
       set role authenticated; set test.company = '${id(1)}'; set test.system = '${id(22)}'; set test.package = '${id(12)}';`);
 
     await t.test("test summaries expose visible latest/published versions, counts, empty templates; no rich payload", async () => {
@@ -124,13 +132,12 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
       assert.equal(Number(rows[0].duration_minutes), 30);
       assert.deepEqual(Object.keys(rows[0]), ["id", "company_id", "title", "is_system", "updated_at", "test_count", "required_count", "duration_minutes"]);
     });
-    await t.test("employee counts, null average and filter options are isolated and independent of participant payload", async () => {
+    await t.test("employee counts and filter options are isolated and independent of participant payload", async () => {
       const rows = (await db.query<Record<string, unknown>>("select * from employee_assessment_list order by id")).rows;
       assert.deepEqual(rows.map(row => row.id), [id(40), id(42)]);
       assert.equal(Number(rows[0].participant_count), 2); assert.equal(Number(rows[0].completed_count), 1);
-      assert.equal(Number(rows[0].average_fit_score), 80); assert.equal(rows[1].average_fit_score, null);
       assert.equal(Number(rows[1].participant_count), 0);
-      assert.deepEqual(Object.keys(rows[0]), ["id", "company_id", "title", "status", "updated_at", "assessment_package_title", "participant_count", "completed_count", "average_fit_score"]);
+      assert.deepEqual(Object.keys(rows[0]), ["id", "company_id", "title", "status", "updated_at", "assessment_package_title", "participant_count", "completed_count"]);
       const filters = (await db.query<{ departments: string[]; role_titles: string[] }>(`select departments,role_titles from employee_comparison_filters where id='${id(40)}'`)).rows[0];
       assert.deepEqual(filters, { departments: ["Engineering"], role_titles: ["Developer"] });
       assert.equal((await db.query(`select * from employee_assessment_list where company_id='${id(2)}'`)).rows.length, 0);
@@ -139,7 +146,7 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
       const rows = (await db.query<Record<string, unknown>>("select * from job_comparison_summary")).rows;
       assert.equal(rows.length, 1); assert.equal(rows[0].id, id(70));
       assert.equal(Number(rows[0].participant_count), 2); assert.equal(Number(rows[0].completed_count), 2);
-      assert.equal(Number(rows[0].shortlisted_count), 1); assert.equal(Number(rows[0].average_fit_score), 70);
+      assert.equal(Number(rows[0].shortlisted_count), 1);
     });
     await t.test("tenant list RPCs enforce the requested company even when RLS exposes a system item via another membership", async () => {
       await db.exec(`set test.granted_system = '${id(22)}'; set test.granted_package = '${id(12)}';`);
@@ -165,29 +172,41 @@ test("list views execute production DDL and SELECT policies with caller RLS", as
       await db.exec("set test.company = '';");
       assert.equal((await db.query("select * from employee_assessment_list")).rows.length, 0);
       await db.exec("reset role; set role anon;");
-      for (const view of ["test_template_list", "assessment_package_list", "employee_assessment_list", "job_comparison_summary", "employee_comparison_filters"]) {
+      for (const view of ["test_template_list", "assessment_package_list", "employee_assessment_list", "job_comparison_summary", "job_comparison_tests",
+        "employee_comparison_tests", "employee_comparison_filters"]) {
         await assert.rejects(db.query(`select * from ${view}`), /permission denied/);
       }
       await db.exec("reset role; set role service_role;");
       assert.equal((await db.query("select * from test_template_list")).rows.length, 4);
       await assert.rejects(db.exec(`delete from test_template_list where id='${id(20)}'`), /permission denied|cannot delete/);
     });
-    await t.test("keyset traverses real SQL with equal and null scores, ascending and descending", async () => {
-      await db.exec("reset role; create temporary table cursor_rows(id uuid, fit_score numeric);");
-      for (let n = 1; n <= 127; n++) await db.query("insert into cursor_rows values ($1,$2)", [id(1000+n), n > 95 ? null : n % 3 * 25]);
-      for (const sort of ["fit_asc", "fit_desc"] as const) {
+    await t.test("comparison keyset traverses real SQL with equal and null values in both directions", async () => {
+      await db.exec("reset role; create temporary table cursor_rows(id uuid, percentage numeric, completed_at timestamptz);");
+      for (let n = 1; n <= 127; n++) await db.query("insert into cursor_rows values ($1,$2,$3)",
+        [id(1000 + n), n > 95 ? null : n % 3 * 25, n > 95 ? null : `2026-12-0${n % 3 + 1}T10:00:00.12345${n % 2}Z`]);
+      const page50 = 50;
+      for (const sort of ["completed_asc", "completed_desc", `score_asc:${id(30)}`, `score_desc:${id(30)}`] as const) {
         let cursor: string | undefined; const seen: string[] = [];
-        do {
+        for (let step = 0; step < 4; step++) {
           const page = comparisonPage(id(1), id(40), { ...DEFAULT_COMPARISON_FILTERS, sort }, cursor);
           // Compile only the small validated PostgREST predicate produced by the cursor helper.
-          const where = page.predicate?.replaceAll(/fit_score\.(gt|lt|eq)\.([0-9.]+)/g, (_, op, v) => `fit_score ${{gt:">",lt:"<",eq:"="}[op as "gt"]} ${v}`)
-            .replaceAll(/id\.gt\.([a-f0-9-]+)/g, "id > '$1'").replaceAll("fit_score.is.null", "fit_score is null")
-            .replaceAll(/and\(([^,]+),([^()]+)\)/g, "($1 and $2)").replaceAll(",", " or ");
-          const rows = (await db.query<{ id: string; fit_score: number | null }>(`select id, fit_score::float8 as fit_score from cursor_rows ${where ? `where ${where}` : ""} order by fit_score ${page.ascending ? "asc" : "desc"} nulls last, id asc limit 51`)).rows;
+          const where = page.predicate?.split(/,(?![^(]*\))/).map((term) => {
+            const parts = term.startsWith("and(") ? term.slice(4, -1).split(",") : [term];
+            return `(${parts.map((part) => {
+              const [, column, op, value] = part.match(/^(\w+)\.(gt|lt|eq|is)\.(.+)$/)!;
+              return op === "is" ? `${column} is null` : `${column} ${{ gt: ">", lt: "<", eq: "=" }[op as "gt"]} '${value}'`;
+            }).join(" and ")})`;
+          }).join(" or ");
+          const rows = (await db.query<{ id: string; completed_at: string | null; percentage: number | null }>(`select id,
+            percentage::float8 as percentage, to_json(completed_at)#>>'{}' as completed_at from cursor_rows ${where ? `where ${where}` : ""}
+            order by ${page.column} ${page.ascending ? "asc" : "desc"} nulls last, id asc limit ${page50 + 1}`)).rows;
           const result = page.finish(rows); seen.push(...result.items.map(row => row.id)); cursor = result.nextCursor ?? undefined;
-        } while (cursor);
-        const expected = (await db.query<{ id: string }>(`select id from cursor_rows order by fit_score ${sort === "fit_asc" ? "asc" : "desc"} nulls last, id asc`)).rows.map(row => row.id);
-        assert.deepEqual(seen, expected); assert.equal(new Set(seen).size, 127);
+          if (!cursor) break;
+        }
+        assert.equal(cursor, undefined, `${sort}: cursor must reach the end`);
+        const [column, direction] = sort.startsWith("score") ? ["percentage", sort.includes("asc") ? "asc" : "desc"] : ["completed_at", sort.endsWith("asc") ? "asc" : "desc"];
+        const expected = (await db.query<{ id: string }>(`select id from cursor_rows order by ${column} ${direction} nulls last, id asc`)).rows.map(row => row.id);
+        assert.deepEqual(seen, expected, sort); assert.equal(new Set(seen).size, 127);
       }
     });
   } finally { await db.close(); }

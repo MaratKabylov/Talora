@@ -4,17 +4,8 @@ import { renderStructuredAnswer } from "@/lib/answers/render-structured-answer";
 import {
   collectAssessmentDimensions,
   extractScoringDefinitionMetadata,
-  type LegacyDimensionInput,
 } from "@/lib/assessment-results/collect-dimensions";
 import { buildAssessmentHighlights } from "@/lib/assessment-results/highlights";
-import {
-  buildLegacyLearningFallback,
-  mergeLegacyPresentationInputs,
-} from "@/lib/assessment-results/legacy-inputs";
-import {
-  getLegacyAssessmentDimension,
-  isLegacyMotivationDimension,
-} from "@/lib/assessment-results/legacy-registry";
 import { summarizeAssessmentDimensions } from "@/lib/assessment-results/summarize-dimensions";
 import type {
   AssessmentDimensionGroup,
@@ -25,16 +16,6 @@ import type {
 import type { ApplicationStatus } from "@/lib/candidates/constants";
 import { COMPETENCIES, type CompetencyKey } from "@/lib/jobs/constants";
 import type { QuestionType } from "@/lib/tests/builder-constants";
-import {
-  normalizeAssessmentCompositeResult,
-  type AssessmentCompositeResult,
-} from "@/lib/scoring/models/assessment-composite";
-import {
-  interpretReportScore,
-  parseInterpretationPolicy,
-  type InterpretationDirection,
-  type InterpretationPolicy,
-} from "@/lib/scoring/interpretation-policy";
 import {
   buildReportScoringDetails,
   type ReportScoringDetails,
@@ -55,6 +36,7 @@ import {
   usesCorrectnessSummary,
 } from "@/lib/reports/answer-counts";
 import { resolveCandidateSessionPassingScore } from "@/lib/reports/candidate-session-passing-score";
+import { buildReportTestResults, type ReportTestResult } from "@/lib/reports/test-results";
 import { resolveReportTestTitle } from "@/lib/reports/test-title";
 
 type Relation<T> = T | T[] | null;
@@ -69,40 +51,16 @@ type CandidateRecord = {
 type JobRecord = {
   assessment_package_id: string | null;
   id: string;
-  interpretation_policy_json: unknown;
   title: string;
 };
 
 type ApplicationRecord = {
-  behavior_fit: number | null;
   candidates: Relation<CandidateRecord>;
   completed_at: string | null;
-  composite_result_json: unknown;
-  composite_score: number | null;
-  fit_score: number | null;
   id: string;
   jobs: Relation<JobRecord>;
-  motivation_fit: number | null;
-  overall_score: number | null;
-  recommendation: string | null;
   requires_review: boolean;
-  risk_level: "low" | "medium" | "high" | null;
   status: ApplicationStatus;
-};
-
-type SummaryRecord = {
-  competency_key: CompetencyKey;
-  interpretation_direction: InterpretationDirection | null;
-  is_below_minimum: boolean;
-  percentage: number | null;
-  weighted_score: number | null;
-};
-
-type RiskRecord = {
-  description: string | null;
-  id: string;
-  risk_level: "low" | "medium" | "high";
-  title: string;
 };
 
 type TemplateTitleRecord = {
@@ -126,6 +84,8 @@ type SessionRecord = {
   id: string;
   package_id: string | null;
   percentage: number | null;
+  package_is_required: boolean | null;
+  package_order_index: number | null;
   package_passing_score: number | null;
   started_at: string | null;
   status: string;
@@ -159,14 +119,6 @@ type ResultRecord = {
   test_version_id: string;
 };
 
-type CompetencyScoreRecord = {
-  competency_key: string;
-  max_score: number | null;
-  percentage: number | null;
-  result_id: string | null;
-  score: number | null;
-};
-
 type OptionRecord = {
   id: string;
   match_target_id: string;
@@ -198,29 +150,6 @@ type AnswerRecord = {
   questions: Relation<QuestionRecord>;
   selected_option_id: string | null;
   session_id: string;
-};
-
-type GeneratedReportRecord = {
-  interview_questions_json: unknown;
-  report_text: string | null;
-  strengths_json: unknown;
-};
-
-export type ReportCompetency = {
-  interpretationDirection: InterpretationDirection;
-  isBelowMinimum: boolean;
-  isMotivation: boolean;
-  key: CompetencyKey;
-  label: string;
-  percentage: number | null;
-  weightedScore: number | null;
-};
-
-export type ReportRisk = {
-  description: string | null;
-  id: string;
-  level: "low" | "medium" | "high";
-  title: string;
 };
 
 export type ReportAnswer = {
@@ -284,7 +213,6 @@ export type ReportIntegritySummary = {
 };
 
 export type CandidateReportData = {
-  behaviorFit: number | null;
   candidate: {
     city: string | null;
     email: string | null;
@@ -292,25 +220,14 @@ export type CandidateReportData = {
     phone: string | null;
   };
   completedAt: string | null;
-  compositeResult: AssessmentCompositeResult | null;
-  compositeScore: number | null;
-  competencies: ReportCompetency[];
   dimensions: AssessmentDimensionResult[];
-  fitScore: number | null;
   id: string;
   groups: AssessmentDimensionGroup[];
   highlights: AssessmentHighlight[];
-  interviewQuestions: string[];
   job: { id: string; title: string };
-  motivationFit: number | null;
-  overallScore: number | null;
-  recommendation: string | null;
-  reportText: string | null;
   requiresReview: boolean;
-  risks: ReportRisk[];
-  riskLevel: "low" | "medium" | "high" | null;
   status: ApplicationStatus;
-  strengths: ReportCompetency[];
+  tests: ReportTestResult[];
 };
 
 export type CandidateReportDetailsData = {
@@ -333,10 +250,6 @@ const COMPETENCY_LABELS = new Map(
 
 function related<T>(value: Relation<T>) {
   return Array.isArray(value) ? value[0] ?? null : value;
-}
-
-function stringArray(value: unknown) {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 function renderAnswer(record: AnswerRecord, question: QuestionRecord) {
@@ -379,35 +292,6 @@ function renderAnswer(record: AnswerRecord, question: QuestionRecord) {
   }
 
   return record.answer_text ?? "Ответ не указан";
-}
-
-function createInterviewQuestions(
-  competencies: ReportCompetency[],
-  requiresReview: boolean,
-  interpretationPolicy: InterpretationPolicy,
-) {
-  const questions = competencies
-    .filter(
-      (competency) =>
-        competency.percentage !== null &&
-        (competency.isBelowMinimum ||
-          interpretReportScore(competency.percentage, interpretationPolicy, {
-            competencyKey: competency.key,
-            direction: competency.interpretationDirection,
-          })?.band === "development_area"),
-    )
-    .map(
-      (competency) =>
-        `Попросите привести пример ситуации, где проявлялась компетенция «${competency.label}», и уточните ход решения.`,
-    );
-
-  if (requiresReview) {
-    questions.push("Уточните контекст и ход рассуждений в развернутых ответах кандидата.");
-  }
-
-  return questions.length > 0
-    ? questions
-    : ["Обсудите наиболее релевантный опыт кандидата и его вклад в похожей роли."];
 }
 
 function buildCandidateIntegritySummary(
@@ -486,7 +370,7 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
   const { data: applicationData, error: applicationError } = await supabase
     .from("candidate_applications")
     .select(
-      "id, status, completed_at, overall_score, fit_score, motivation_fit, behavior_fit, composite_score, composite_result_json, recommendation, risk_level, requires_review, candidates(full_name, email, phone, city), jobs(id, title, assessment_package_id, interpretation_policy_json)",
+      "id, status, completed_at, requires_review, candidates(full_name, email, phone, city), jobs(id, title, assessment_package_id)",
     )
     .eq("company_id", companyId)
     .eq("id", applicationId)
@@ -506,196 +390,68 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
   if (!candidate || !job) {
     return null;
   }
-  const interpretationPolicy = parseInterpretationPolicy(job.interpretation_policy_json);
 
-  const [
-    summaryResult,
-    risksResult,
-    sessionsResult,
-    resultsResult,
-    generatedReportResult,
-    weightsResult,
-    competencyScoresResult,
-    packageTestsResult,
-  ] =
-    await Promise.all([
-      supabase
-        .from("application_competency_summary")
-        .select("competency_key, percentage, weighted_score, is_below_minimum, interpretation_direction")
-        .eq("application_id", applicationId),
-      supabase
-        .from("candidate_risk_flags")
-        .select("id, title, description, risk_level")
-        .eq("application_id", applicationId)
-        .order("created_at"),
-      supabase
-        .from("test_sessions")
-        .select(
-          "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_passing_score, test_versions(id, title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category))",
-        )
-        .eq("application_id", applicationId)
-        .order("created_at"),
-      supabase
-        .from("test_results")
-        .select("id, session_id, test_version_id, raw_score, max_score, percentage, level, summary, requires_review, scoring_result_json")
-        .eq("application_id", applicationId),
-      supabase
-        .from("candidate_reports")
-        .select("strengths_json, interview_questions_json, report_text")
-        .eq("application_id", applicationId)
-        .maybeSingle(),
-      supabase
-        .from("job_competency_weights")
-        .select("competency_key, minimum_score")
-        .eq("job_id", job.id),
-      supabase
-        .from("competency_scores")
-        .select("result_id, competency_key, score, max_score, percentage")
-        .eq("application_id", applicationId),
-      job.assessment_package_id
-        ? supabase
-            .from("assessment_package_tests")
-            .select("test_version_id, passing_score")
-            .eq("package_id", job.assessment_package_id)
-        : { data: [] as Array<{ passing_score: number | null; test_version_id: string }>, error: null },
-    ]);
+  const [sessionsResult, resultsResult, packageTestsResult] = await Promise.all([
+    supabase
+      .from("test_sessions")
+      .select(
+        "id, status, percentage, started_at, deadline_at, completed_at, submission_reason, package_id, package_order_index, package_is_required, package_passing_score, test_versions(id, title, scoring_schema_version, assessment_domain, result_shape, scoring_config_json, test_templates(title, category))",
+      )
+      .eq("application_id", applicationId)
+      .order("created_at"),
+    supabase
+      .from("test_results")
+      .select("id, session_id, test_version_id, raw_score, max_score, percentage, level, summary, requires_review, scoring_result_json")
+      .eq("application_id", applicationId),
+    job.assessment_package_id
+      ? supabase
+          .from("assessment_package_tests")
+          .select("test_version_id, passing_score")
+          .eq("package_id", job.assessment_package_id)
+      : { data: [] as Array<{ passing_score: number | null; test_version_id: string }>, error: null },
+  ]);
 
-  if (
-    summaryResult.error ||
-    risksResult.error ||
-    sessionsResult.error ||
-    resultsResult.error ||
-    generatedReportResult.error ||
-    weightsResult.error ||
-    competencyScoresResult.error ||
-    packageTestsResult.error
-  ) {
+  if (sessionsResult.error || resultsResult.error || packageTestsResult.error) {
     throw new Error("Unable to load candidate report results.");
   }
 
   const sessions = (sessionsResult.data ?? []) as SessionRecord[];
-  const templateTitleByVersion = (version: VersionRecord | null) =>
-    related(version?.test_templates ?? null)?.title ?? null;
-  const competencies = ((summaryResult.data ?? []) as SummaryRecord[])
-    .map((summary) => {
-      const legacyDimension = getLegacyAssessmentDimension(summary.competency_key);
-      return {
-        isBelowMinimum: summary.is_below_minimum,
-        isMotivation: isLegacyMotivationDimension(summary.competency_key),
-        interpretationDirection:
-          summary.interpretation_direction ??
-          (legacyDimension?.interpretationDirection === "neutral" ? "neutral" : "higher_is_better"),
-        key: summary.competency_key,
-        label: legacyDimension?.title ?? COMPETENCY_LABELS.get(summary.competency_key) ?? summary.competency_key,
-        percentage: summary.percentage,
-        weightedScore: summary.weighted_score,
-      };
-    })
-    .sort((left, right) => (right.percentage ?? -1) - (left.percentage ?? -1));
-  const risks = ((risksResult.data ?? []) as RiskRecord[]).map((risk) => ({
-    description: risk.description,
-    id: risk.id,
-    level: risk.risk_level,
-    title: risk.title,
-  }));
   const resultsBySession = new Map(
     ((resultsResult.data ?? []) as ResultRecord[]).map((result) => [result.session_id, result]),
   );
-  const resultsById = new Map(
-    ((resultsResult.data ?? []) as ResultRecord[]).map((result) => [result.id, result]),
-  );
-  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
   const passingScoreByVersion = new Map(
     ((packageTestsResult.data ?? []) as Array<{
       passing_score: number | null;
       test_version_id: string;
     }>).map((packageTest) => [packageTest.test_version_id, packageTest.passing_score]),
   );
-  const minimumScoreByCompetency = new Map(
-    ((weightsResult.data ?? []) as Array<{
-      competency_key: CompetencyKey;
-      minimum_score: number | null;
-    }>).map((weight) => [weight.competency_key, weight.minimum_score]),
-  );
-  const linkedLegacy: LegacyDimensionInput[] = [];
-  const unlinkedLegacy: LegacyDimensionInput[] = [];
-  for (const score of (competencyScoresResult.data ?? []) as CompetencyScoreRecord[]) {
-    const result = score.result_id ? resultsById.get(score.result_id) : null;
-    const session = result ? sessionsById.get(result.session_id) : null;
-    const version = session ? related(session.test_versions) : null;
-    const row: LegacyDimensionInput = {
-      isBelowMinimum: false,
-      key: score.competency_key,
-      maxScore: score.max_score,
-      minimumScore: minimumScoreByCompetency.get(score.competency_key as CompetencyKey) ?? null,
-      percentage: score.percentage,
-      score: score.score,
-      sessionId: result && session ? result.session_id : null,
-      testTitle: result && session
-        ? templateTitleByVersion(version ?? null) ?? version?.title ?? null
-        : null,
-      testVersionId: result && session ? result.test_version_id : null,
-    };
-    if (result && session) linkedLegacy.push(row);
-    else unlinkedLegacy.push(row);
-  }
-  for (const session of sessions) {
-    const result = resultsBySession.get(session.id);
+  const sessionContexts = sessions.map((session) => {
     const version = related(session.test_versions);
-    const template = version ? related(version.test_templates) : null;
-    if (!result || !version) continue;
-    const fallback = buildLegacyLearningFallback({
-      category: template?.category,
-      existingRows: linkedLegacy,
-      maxScore: result.max_score,
-      minimumScore: minimumScoreByCompetency.get("learning_ability") ?? null,
-      percentage: result.percentage ?? session.percentage,
-      score: result.raw_score,
-      sessionId: session.id,
-      testTitle: template?.title ?? version.title,
-      testVersionId: version.id,
-    });
-    if (fallback) linkedLegacy.push(fallback);
-  }
-  const summaryLegacy = ((summaryResult.data ?? []) as SummaryRecord[]).map((summary) => ({
-    interpretationDirection: summary.interpretation_direction,
-    isBelowMinimum: summary.is_below_minimum,
-    key: summary.competency_key,
-    minimumScore: minimumScoreByCompetency.get(summary.competency_key) ?? null,
-    percentage: summary.percentage,
-  }));
+    return {
+      minimum: resolveCandidateSessionPassingScore({
+        currentPackagePassingScore: version ? passingScoreByVersion.get(version.id) ?? null : null,
+        snapshotPackageId: session.package_id,
+        snapshotPassingScore: session.package_passing_score,
+      }),
+      result: resultsBySession.get(session.id) ?? null,
+      session,
+      title: resolveReportTestTitle(related(version?.test_templates ?? null)?.title, version?.title),
+      version,
+    };
+  });
   const dimensions = collectAssessmentDimensions({
-    legacy: mergeLegacyPresentationInputs({ linkedRows: linkedLegacy, summaryRows: summaryLegacy, unlinkedRows: unlinkedLegacy }),
-    sessions: sessions.map((session) => {
-      const version = related(session.test_versions);
-      return {
-        definition: extractScoringDefinitionMetadata(version?.scoring_config_json),
-        passingScore: resolveCandidateSessionPassingScore({
-          currentPackagePassingScore: version ? passingScoreByVersion.get(version.id) ?? null : null,
-          snapshotPackageId: session.package_id,
-          snapshotPassingScore: session.package_passing_score,
-        }),
-        scoringResult: resultsBySession.get(session.id)?.scoring_result_json,
-        sessionId: session.id,
-        testTitle: version ? templateTitleByVersion(version) ?? version.title : null,
-        testVersionId: version?.id ?? null,
-      };
-    }),
+    sessions: sessionContexts.map(({ minimum, result, session, title, version }) => ({
+      definition: extractScoringDefinitionMetadata(version?.scoring_config_json),
+      passingScore: minimum,
+      scoringResult: result?.scoring_result_json,
+      sessionId: session.id,
+      testTitle: title,
+      testVersionId: version?.id ?? null,
+    })),
   });
   const groups = summarizeAssessmentDimensions(dimensions);
   const highlights = buildAssessmentHighlights(groups);
-  const storedReport = generatedReportResult.data as GeneratedReportRecord | null;
-  const strengths = competencies.filter(
-    (competency) =>
-      competency.percentage !== null &&
-      interpretReportScore(competency.percentage, interpretationPolicy, {
-        competencyKey: competency.key,
-        direction: competency.interpretationDirection,
-      })?.band === "strength",
-  );
-  const storedQuestions = stringArray(storedReport?.interview_questions_json);
   return {
-    behaviorFit: application.behavior_fit,
     candidate: {
       city: candidate.city,
       email: candidate.email,
@@ -703,32 +459,33 @@ async function getCandidateReportDataUninstrumented(companyId: string, applicati
       phone: candidate.phone,
     },
     completedAt: application.completed_at,
-    compositeResult: normalizeAssessmentCompositeResult(application.composite_result_json),
-    compositeScore: application.composite_score,
-    competencies,
     dimensions,
-    fitScore: application.fit_score,
     id: application.id,
     groups,
     highlights,
-    interviewQuestions:
-      storedQuestions.length > 0
-        ? storedQuestions
-        : createInterviewQuestions(
-            competencies,
-            application.requires_review,
-            interpretationPolicy,
-          ),
     job: { id: job.id, title: job.title },
-    motivationFit: application.motivation_fit,
-    overallScore: application.overall_score,
-    recommendation: application.recommendation,
-    reportText: storedReport?.report_text ?? null,
     requiresReview: application.requires_review,
-    risks,
-    riskLevel: application.risk_level,
     status: application.status,
-    strengths,
+    tests: buildReportTestResults(
+      sessionContexts.map(({ minimum, result, session, title, version }) => ({
+        completedAt: session.completed_at,
+        isRequired: session.package_is_required,
+        minimum,
+        order: session.package_order_index,
+        result: result
+          ? {
+              maxScore: result.max_score,
+              percentage: result.percentage,
+              rawScore: result.raw_score,
+              requiresReview: result.requires_review,
+            }
+          : null,
+        resultShape: version?.result_shape ?? null,
+        sessionId: session.id,
+        status: session.status,
+        title,
+      })),
+    ),
   } satisfies CandidateReportData;
 }
 

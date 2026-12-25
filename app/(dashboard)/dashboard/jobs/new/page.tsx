@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import { FeedbackMessage } from "@/components/feedback-message";
-import { CompetencyRequirementsFields } from "@/components/jobs/competency-requirements-fields";
 import { JobDetailsFields } from "@/components/jobs/job-details-fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,23 +50,11 @@ export default async function NewJobPage({
             <CardHeader>
               <CardTitle>Параметры позиции</CardTitle>
               <CardDescription>
-                Пакет задает набор тестов, а проходной балл будет применяться при оценке.
+                Пакет задаёт набор тестов. Минимальные проценты настраиваются в самом пакете.
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
               <JobDetailsFields packages={packages} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Требования к компетенциям</CardTitle>
-              <CardDescription>
-                Fit score рассчитывается автоматически как среднее измеренных компетенций. Здесь можно задать обязательные минимумы.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <CompetencyRequirementsFields />
             </CardContent>
           </Card>
 

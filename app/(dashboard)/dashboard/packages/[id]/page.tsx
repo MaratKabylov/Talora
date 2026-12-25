@@ -86,7 +86,7 @@ export default async function PackagePage({
         <CardHeader>
           <CardTitle>Тесты в пакете</CardTitle>
           <CardDescription>
-            Только отмеченные тесты участвуют в overall score. Сумма их весов должна быть 100%.
+            Результат показывается по каждому тесту отдельно. Минимальный процент необязателен: он только отмечается в отчёте.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">

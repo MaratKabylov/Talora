@@ -47,7 +47,7 @@ export default async function JobsPage({
           <CardHeader>
             <CardTitle>Вакансий пока нет</CardTitle>
             <CardDescription>
-              Создайте позицию, назначьте пакет оценки и настройте вклад компетенций в fit score.
+              Создайте позицию и назначьте пакет оценки.
             </CardDescription>
           </CardHeader>
           {mayManage ? (

@@ -10,11 +10,8 @@ import {
 } from "../lib/forced-choice.ts";
 import {
   COMPETENCIES,
-  MOTIVATION_9_COMPETENCIES,
   isMotivationCompetencyKey,
 } from "../lib/jobs/constants.ts";
-import { buildMotivation9Profile } from "../lib/reports/motivation-profile.ts";
-import { calculateFitScore } from "../lib/scoring/fit-score.ts";
 import { TEST_COMPETENCIES } from "../lib/tests/builder-constants.ts";
 import { getAllowedImportScoringTypes } from "../lib/tests/import-scoring.ts";
 import { validateRemediationLinks } from "../lib/tests/remediation.ts";
@@ -294,50 +291,9 @@ test("scoring: Motivation-9 gives MOST +1, LEAST -1 and the middle scale 0", () 
   assert.equal(normalizeForcedChoiceScore(result.motivation_growth), 100);
 });
 
-test("fit score: measured non-motivation competencies contribute equally", () => {
-  const competencies = [
-    { competency_key: "learning_ability", percentage: 64 },
-    { competency_key: "logical_reasoning", percentage: 84 },
-    { competency_key: "attention_to_detail", percentage: null },
-    ...motivation9Keys.map((key) => ({ competency_key: key, percentage: 100 })),
-  ];
-
-  assert.equal(calculateFitScore(competencies), 74);
-  assert.equal(
-    calculateFitScore(
-      competencies.filter((competency) => isMotivationCompetencyKey(competency.competency_key)),
-    ),
-    null,
-  );
+test("motivation keys stay in the shared competency list", () => {
   assert.equal(motivation9Keys.every(isMotivationCompetencyKey), true);
   assert.equal(COMPETENCIES.some((competency) => motivation9Keys.includes(competency.key as never)), true);
-});
-
-test("report: complete Motivation-9 profile uses shared competition ranks for ties", () => {
-  const percentages = [61, 72.2, 50, 39, 72.2, 61, 28, 17, 50];
-  const profile = buildMotivation9Profile(
-    MOTIVATION_9_COMPETENCIES.map((competency, index) => ({
-      key: competency.key,
-      label: competency.label,
-      percentage: percentages[index],
-    })),
-  );
-
-  assert.ok(profile);
-  assert.deepEqual(profile.ranked.map((competency) => competency.rank), [1, 1, 3, 3, 5, 5, 7, 8, 9]);
-  assert.deepEqual(profile.ranked.slice(0, 2).map((competency) => competency.key), [
-    "motivation_growth",
-    "motivation_team",
-  ]);
-});
-
-test("report: legacy six-scale profile keeps the backward-compatible fallback", () => {
-  assert.equal(
-    buildMotivation9Profile([
-      { key: "motivation_structure", label: "Мотивация: структура", percentage: 80 },
-    ]),
-    null,
-  );
 });
 
 test("mixed assessment: Forced Choice scoring does not alter SJT points", () => {

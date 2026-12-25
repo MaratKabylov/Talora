@@ -56,8 +56,7 @@ export default async function NewPackagePage({
           <CardHeader>
             <CardTitle>Тесты в пакете</CardTitle>
             <CardDescription>
-              Отметьте опубликованные версии тестов. Сумма весов тестов, участвующих в overall,
-              должна быть 100%.
+              Отметьте опубликованные версии тестов. Минимальный процент необязателен: он только отмечается в отчёте.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5 pt-6">

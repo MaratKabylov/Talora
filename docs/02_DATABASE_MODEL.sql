@@ -2,6 +2,8 @@
 -- Target: Supabase Postgres
 -- Run in Supabase SQL editor or as migration.
 -- This is MVP-oriented and can be refined.
+-- Historical starting schema: overall/fit scores, package weights and competency tables below were
+-- removed by supabase/migrations/20261225120000_scoring_rebuild_package_level.sql.
 
 create extension if not exists "pgcrypto";
 

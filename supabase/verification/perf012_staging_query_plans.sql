@@ -1,3 +1,5 @@
+-- HISTORICAL evidence for docs/32_QUERY_INDEX_BENCHMARK.md. The queries name columns and tables
+-- removed by 20261225120000_scoring_rebuild_package_level.sql: do not run after that migration.
 -- PERF-012 staging query plans for the authorized synthetic dataset.
 -- Paste the whole file into Supabase SQL Editor. It is read-only and uses
 -- EXPLAIN without ANALYZE, so it does not execute DML or expose tokens/PII.

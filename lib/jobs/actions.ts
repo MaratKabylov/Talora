@@ -5,16 +5,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireCompanyContext } from "@/lib/auth/context";
-import { profileTargetListSchema } from "@/lib/scoring/profile-fit";
-import { assessmentCompositeConfigSchema } from "@/lib/scoring/models/assessment-composite";
 import { createClient } from "@/lib/supabase/server";
 
 import {
   canManageJobs,
   EMPLOYMENT_TYPE_VALUES,
-  FIT_COMPETENCIES,
   JOB_STATUS_VALUES,
-  type CompetencyKey,
 } from "./constants";
 import { isAssessmentPackageAvailable } from "./package-access";
 
@@ -26,14 +22,6 @@ const optionalText = (maximum: number) =>
     },
     z.string().max(maximum, "Значение слишком длинное.").nullable(),
   );
-
-const optionalPercentage = z.preprocess(
-  (value) => {
-    const text = typeof value === "string" ? value.trim().replace(",", ".") : "";
-    return text ? Number(text) : null;
-  },
-  z.number().min(0, "Значение не может быть меньше 0.").max(100, "Значение не может быть больше 100.").nullable(),
-);
 
 const jobSchema = z.object({
   assessmentPackageId: z.preprocess(
@@ -47,18 +35,9 @@ const jobSchema = z.object({
     z.enum(EMPLOYMENT_TYPE_VALUES).nullable(),
   ),
   location: optionalText(160),
-  passingScore: optionalPercentage,
   status: z.enum(JOB_STATUS_VALUES),
   title: z.string().trim().min(2, "Укажите название вакансии.").max(180, "Название слишком длинное."),
 });
-
-const requirementSchema = z.object({
-  competencyKey: z.enum(FIT_COMPETENCIES.map((competency) => competency.key) as [CompetencyKey, ...CompetencyKey[]]),
-  isRequired: z.boolean(),
-  minimumScore: optionalPercentage,
-});
-
-const requirementsSchema = z.array(requirementSchema);
 
 function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -78,20 +57,9 @@ function parseJob(formData: FormData) {
     description: formString(formData, "description"),
     employmentType: formString(formData, "employmentType"),
     location: formString(formData, "location"),
-    passingScore: formString(formData, "passingScore"),
     status: formString(formData, "status"),
     title: formString(formData, "title"),
   });
-}
-
-function parseRequirements(formData: FormData) {
-  return requirementsSchema.safeParse(
-    FIT_COMPETENCIES.map((competency) => ({
-      competencyKey: competency.key,
-      isRequired: formData.get(`required_${competency.key}`) === "on",
-      minimumScore: formString(formData, `minimum_${competency.key}`),
-    })),
-  );
 }
 
 function getJobPath(jobId: string) {
@@ -106,42 +74,6 @@ async function isAvailablePackage(
   return isAssessmentPackageAvailable(supabase, companyId, packageId);
 }
 
-function parseProfileTarget(formData: FormData, key: string) {
-  const rawValue = formString(formData, key);
-  try {
-    return profileTargetListSchema.safeParse(JSON.parse(rawValue || "[]"));
-  } catch {
-    return profileTargetListSchema.safeParse(null);
-  }
-}
-
-function parseCompositeConfig(formData: FormData) {
-  const rawValue = formString(formData, "compositeScoringConfig");
-  try {
-    const value = JSON.parse(rawValue || "null");
-    return value === null
-      ? { data: null, success: true } as const
-      : assessmentCompositeConfigSchema.safeParse(value);
-  } catch {
-    return assessmentCompositeConfigSchema.safeParse(null);
-  }
-}
-
-function requirementsToRows(
-  companyId: string,
-  jobId: string,
-  requirements: z.infer<typeof requirementsSchema>,
-) {
-  return requirements.map((requirement) => ({
-    company_id: companyId,
-    competency_key: requirement.competencyKey,
-    is_required: requirement.isRequired,
-    job_id: jobId,
-    minimum_score: requirement.minimumScore,
-    weight: 1,
-  }));
-}
-
 export async function createJobAction(formData: FormData) {
   const context = await requireCompanyContext();
   const path = "/dashboard/jobs/new";
@@ -151,14 +83,9 @@ export async function createJobAction(formData: FormData) {
   }
 
   const job = parseJob(formData);
-  const requirements = parseRequirements(formData);
 
   if (!job.success) {
     redirectWithFeedback(path, "error", job.error.issues[0].message);
-  }
-
-  if (!requirements.success) {
-    redirectWithFeedback(path, "error", requirements.error.issues[0].message);
   }
 
   const supabase = await createClient();
@@ -176,7 +103,6 @@ export async function createJobAction(formData: FormData) {
       description: job.data.description,
       employment_type: job.data.employmentType,
       location: job.data.location,
-      passing_score: job.data.passingScore,
       status: job.data.status,
       title: job.data.title,
     })
@@ -185,19 +111,6 @@ export async function createJobAction(formData: FormData) {
 
   if (jobError || !createdJob) {
     redirectWithFeedback(path, "error", "Не удалось создать вакансию.");
-  }
-
-  const { error: requirementsError } = await supabase
-    .from("job_competency_weights")
-    .insert(requirementsToRows(context.activeCompany.id, createdJob.id, requirements.data));
-
-  if (requirementsError) {
-    await supabase
-      .from("jobs")
-      .delete()
-      .eq("company_id", context.activeCompany.id)
-      .eq("id", createdJob.id);
-    redirectWithFeedback(path, "error", "Не удалось сохранить требования к компетенциям.");
   }
 
   revalidatePath("/dashboard/jobs");
@@ -236,7 +149,6 @@ export async function updateJobAction(formData: FormData) {
       description: job.data.description,
       employment_type: job.data.employmentType,
       location: job.data.location,
-      passing_score: job.data.passingScore,
       status: job.data.status,
       title: job.data.title,
     })
@@ -252,127 +164,4 @@ export async function updateJobAction(formData: FormData) {
   revalidatePath("/dashboard/jobs");
   revalidatePath(path);
   redirectWithFeedback(path, "message", "Параметры вакансии обновлены.");
-}
-
-export async function updateJobCompetencyRequirementsAction(formData: FormData) {
-  const jobId = z.string().uuid().safeParse(formString(formData, "jobId"));
-
-  if (!jobId.success) {
-    redirect("/dashboard/jobs");
-  }
-
-  const path = getJobPath(jobId.data);
-  const context = await requireCompanyContext();
-
-  if (!canManageJobs(context.activeCompany.role)) {
-    redirectWithFeedback(path, "error", "У вашей роли нет права изменять требования к компетенциям.");
-  }
-
-  const requirements = parseRequirements(formData);
-  if (!requirements.success) {
-    redirectWithFeedback(path, "error", requirements.error.issues[0].message);
-  }
-
-  const supabase = await createClient();
-  const { data: job } = await supabase
-    .from("jobs")
-    .select("id")
-    .eq("company_id", context.activeCompany.id)
-    .eq("id", jobId.data)
-    .maybeSingle();
-
-  if (!job) {
-    redirectWithFeedback("/dashboard/jobs", "error", "Вакансия не найдена.");
-  }
-
-  const { error } = await supabase
-    .from("job_competency_weights")
-    .upsert(requirementsToRows(context.activeCompany.id, jobId.data, requirements.data), {
-      onConflict: "job_id,competency_key",
-    });
-
-  if (error) {
-    redirectWithFeedback(path, "error", "Не удалось обновить требования к компетенциям.");
-  }
-
-  revalidatePath(path);
-  redirectWithFeedback(path, "message", "Требования к компетенциям обновлены.");
-}
-
-export async function updateJobProfileTargetsAction(formData: FormData) {
-  const jobId = z.string().uuid().safeParse(formString(formData, "jobId"));
-
-  if (!jobId.success) {
-    redirect("/dashboard/jobs");
-  }
-
-  const path = getJobPath(jobId.data);
-  const context = await requireCompanyContext();
-
-  if (!canManageJobs(context.activeCompany.role)) {
-    redirectWithFeedback(path, "error", "У вашей роли нет права изменять целевые профили.");
-  }
-
-  const motivationTargets = parseProfileTarget(formData, "motivationTargetProfile");
-  const behaviorTargets = parseProfileTarget(formData, "behaviorTargetProfile");
-
-  if (!motivationTargets.success) {
-    redirectWithFeedback(path, "error", `Некорректный motivation profile: ${motivationTargets.error.issues[0].message}`);
-  }
-
-  if (!behaviorTargets.success) {
-    redirectWithFeedback(path, "error", `Некорректный behavior profile: ${behaviorTargets.error.issues[0].message}`);
-  }
-
-  const supabase = await createClient();
-  const { data: updatedJob, error } = await supabase
-    .from("jobs")
-    .update({
-      behavior_target_profile_json: behaviorTargets.data,
-      motivation_target_profile_json: motivationTargets.data,
-    })
-    .eq("company_id", context.activeCompany.id)
-    .eq("id", jobId.data)
-    .select("id")
-    .maybeSingle();
-
-  if (error || !updatedJob) {
-    redirectWithFeedback(path, "error", "Не удалось сохранить целевые профили вакансии.");
-  }
-
-  revalidatePath(path);
-  redirectWithFeedback(path, "message", "Целевые профили вакансии обновлены.");
-}
-
-export async function updateJobCompositeConfigAction(formData: FormData) {
-  const jobId = z.string().uuid().safeParse(formString(formData, "jobId"));
-
-  if (!jobId.success) redirect("/dashboard/jobs");
-
-  const path = getJobPath(jobId.data);
-  const context = await requireCompanyContext();
-  if (!canManageJobs(context.activeCompany.role)) {
-    redirectWithFeedback(path, "error", "У вашей роли нет права изменять composite scoring.");
-  }
-
-  const config = parseCompositeConfig(formData);
-  if (!config.success) {
-    redirectWithFeedback(path, "error", `Некорректная composite configuration: ${config.error.issues[0].message}`);
-  }
-
-  const supabase = await createClient();
-  const { data: updatedJob, error } = await supabase
-    .from("jobs")
-    .update({ composite_scoring_config_json: config.data })
-    .eq("company_id", context.activeCompany.id)
-    .eq("id", jobId.data)
-    .select("id")
-    .maybeSingle();
-
-  if (error || !updatedJob) {
-    redirectWithFeedback(path, "error", "Не удалось сохранить composite configuration.");
-  }
-
-  revalidatePath(path);
-  redirectWithFeedback(path, "message", "Composite scoring обновлён.");
 }

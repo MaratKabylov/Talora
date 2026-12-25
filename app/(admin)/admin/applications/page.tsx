@@ -5,11 +5,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  APPLICATION_STATUS_LABELS,
-  RECOMMENDATION_LABELS,
-  RISK_LEVEL_LABELS,
-} from "@/lib/candidates/constants";
+import { APPLICATION_STATUS_LABELS } from "@/lib/candidates/constants";
 import { listAdminApplications } from "@/lib/admin/data";
 import { canViewCandidatePii } from "@/lib/admin/constants";
 import { requirePlatformContext } from "@/lib/admin/context";
@@ -51,7 +47,6 @@ export default async function AdminApplicationsPage({ searchParams }: { searchPa
                     <th className="px-4 py-3 font-medium">Кандидат</th>
                     <th className="px-4 py-3 font-medium">Компания / вакансия</th>
                     <th className="px-4 py-3 font-medium">Статус</th>
-                    <th className="px-4 py-3 font-medium">Результат</th>
                     <th className="px-4 py-3 text-right font-medium">Действия</th>
                   </tr>
                 </thead>
@@ -77,17 +72,6 @@ export default async function AdminApplicationsPage({ searchParams }: { searchPa
                           {application.requires_review ? (
                             <p className="text-primary">Нужна проверка</p>
                           ) : null}
-                        </td>
-                        <td className="px-4 py-3">
-                          <p>Overall: {application.overall_score ?? "-"} / Fit: {application.fit_score ?? "-"}</p>
-                          <p className="text-muted-foreground">
-                            {application.recommendation
-                              ? RECOMMENDATION_LABELS[application.recommendation] ?? application.recommendation
-                              : "Без рекомендации"}
-                            {application.risk_level
-                              ? ` / ${RISK_LEVEL_LABELS[application.risk_level] ?? application.risk_level}`
-                              : ""}
-                          </p>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Link

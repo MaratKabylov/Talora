@@ -9,23 +9,8 @@ import type {
   ScoringResultV2,
 } from "../scoring/types.ts";
 
-import { getLegacyAssessmentDimension } from "./legacy-registry.ts";
-import { isProfileReportGroup, resolveAssessmentReportGroup } from "./report-groups.ts";
+import { resolveAssessmentReportGroup } from "./report-groups.ts";
 import type { AssessmentDimensionResult } from "./types";
-
-export type LegacyDimensionInput = {
-  interpretationDirection?: "higher_is_better" | "lower_is_better" | "neutral" | "target_range" | null;
-  isBelowMinimum: boolean;
-  key: string;
-  maxScore?: number | null;
-  minimumScore?: number | null;
-  percentage: number | null;
-  summaryPercentage?: number | null;
-  score?: number | null;
-  sessionId?: string | null;
-  testTitle?: string | null;
-  testVersionId?: string | null;
-};
 
 export type ScoringDefinitionMetadata = {
   composites?: Array<Pick<CompositeDefinition, "id" | "title"> & { displayOrder: number }>;
@@ -203,8 +188,6 @@ function resultDimensions(
   return sources.map(({ order, score, sourceType }): AssessmentDimensionResult => {
     const reportGroup = resolveAssessmentReportGroup({
       assessmentDomain: result.assessmentDomain,
-      resultShape: result.resultShape,
-      sourceType,
     });
     const interpretationDirection = directionFor(
       result.assessmentDomain,
@@ -226,7 +209,6 @@ function resultDimensions(
         valueStatus === "available" &&
         result.overallScore !== null
       ? {
-          kind: "test_passing_score" as const,
           status: result.overallScore >= session.passingScore ? "passed" as const : "failed" as const,
           value: session.passingScore,
         }
@@ -269,134 +251,16 @@ function resultDimensions(
   });
 }
 
-function legacyDirection(inputs: readonly LegacyDimensionInput[], profile: boolean) {
-  if (profile) {
-    return "neutral" as const;
-  }
-  const directions = new Set(inputs.map((input) => input.interpretationDirection).filter(Boolean));
-  if (
-    directions.has("neutral") ||
-    directions.has("target_range") ||
-    (directions.has("higher_is_better") && directions.has("lower_is_better"))
-  ) {
-    return "neutral" as const;
-  }
-  return directions.has("lower_is_better") ? "lower_better" as const : "higher_better" as const;
-}
-
-function finitePercentage(value: number | null | undefined) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.round(Math.min(100, Math.max(0, value)) * 100) / 100
-    : null;
-}
-
-function aggregateLegacyPercentage(rows: readonly LegacyDimensionInput[]) {
-  const percentages = rows.flatMap((row) => {
-    const percentage = finitePercentage(row.percentage);
-    return percentage === null ? [] : [{ percentage, weight: row.maxScore }];
-  });
-  if (percentages.length === 1) return percentages[0].percentage;
-  if (percentages.length > 1 && percentages.every((row) => typeof row.weight === "number" && Number.isFinite(row.weight) && row.weight > 0)) {
-    const totalWeight = percentages.reduce((total, row) => total + Number(row.weight), 0);
-    return finitePercentage(
-      percentages.reduce((total, row) => total + row.percentage * Number(row.weight), 0) / totalWeight,
-    );
-  }
-  const summaryPercentage = rows
-    .map((row) => finitePercentage(row.summaryPercentage))
-    .find((value) => value !== null);
-  if (summaryPercentage !== undefined && summaryPercentage !== null) return summaryPercentage;
-  if (percentages.length === 0) return null;
-  return finitePercentage(
-    percentages.reduce((total, row) => total + row.percentage, 0) / percentages.length,
-  );
-}
-
-function aggregateLegacyDimensions(inputs: readonly LegacyDimensionInput[]) {
-  const grouped = new Map<string, LegacyDimensionInput[]>();
-  for (const input of inputs) {
-    const registry = getLegacyAssessmentDimension(input.key);
-    const reportGroup = registry?.group ?? "other";
-    const id = `legacy:${reportGroup}:${input.key}`;
-    grouped.set(id, [...(grouped.get(id) ?? []), input]);
-  }
-
-  return Array.from(grouped.entries()).map(([id, rows]): AssessmentDimensionResult => {
-    const first = rows[0];
-    const registry = getLegacyAssessmentDimension(first.key);
-    const domain = registry?.domain ?? "other";
-    const reportGroup = resolveAssessmentReportGroup({
-      assessmentDomain: domain,
-      legacyKey: first.key,
-      resultShape: registry?.interpretationDirection === "neutral" ? "profile" : "score",
-      sourceType: "legacy_competency",
-    });
-    const profile = isProfileReportGroup(reportGroup);
-    const numericRows = rows.filter(
-      (row) => row.score !== null && row.score !== undefined && row.maxScore !== null && row.maxScore !== undefined,
-    );
-    const score = numericRows.length > 0
-      ? numericRows.reduce((total, row) => total + Number(row.score), 0)
-      : null;
-    const percentage = aggregateLegacyPercentage(rows);
-    const minimumScore = rows.find((row) => row.minimumScore !== null && row.minimumScore !== undefined)?.minimumScore;
-    const valueStatus = percentage === null ? "insufficient_data" as const : "available" as const;
-    const threshold = !profile &&
-        minimumScore !== null &&
-        minimumScore !== undefined &&
-        valueStatus === "available"
-      ? {
-          kind: "competency_minimum" as const,
-          status: percentage! >= minimumScore ? "passed" as const : "failed" as const,
-          value: minimumScore,
-        }
-      : null;
-    const thresholdStatus = threshold?.status ?? (profile ? "not_applicable" as const : "not_configured" as const);
-    const sessionIds = new Set(rows.flatMap((row) => row.sessionId ? [row.sessionId] : []));
-    const versionIds = new Set(rows.flatMap((row) => row.testVersionId ? [row.testVersionId] : []));
-    const testTitles = new Set(rows.flatMap((row) => row.testTitle ? [row.testTitle] : []));
-
-    return {
-      assessmentDomain: domain,
-      id,
-      interpretation: null,
-      interpretationDirection: legacyDirection(rows, profile),
-      key: first.key,
-      norm: null,
-      normalizedScore: percentage,
-      order: registry?.order ?? null,
-      reportGroup,
-      resultShape: profile ? "profile" : "score",
-      score,
-      sessionId: sessionIds.size === 1 ? Array.from(sessionIds)[0] : null,
-      sourceType: "legacy_competency",
-      testTitle: testTitles.size === 1 ? Array.from(testTitles)[0] : null,
-      testVersionId: versionIds.size === 1 ? Array.from(versionIds)[0] : null,
-      threshold,
-      thresholdStatus,
-      title: registry?.title ?? humanizeKey(first.key),
-      valueStatus,
-    };
-  });
-}
-
 export function collectAssessmentDimensions(input: {
-  legacy?: readonly LegacyDimensionInput[];
-  sessions?: readonly AssessmentDimensionSessionInput[];
+  sessions: readonly AssessmentDimensionSessionInput[];
 }) {
-  const parsedSessions = (input.sessions ?? []).flatMap((session) => {
-    const parsed = scoringResultV2Schema.safeParse(session.scoringResult);
-    return parsed.success ? [{ result: parsed.data as ScoringResultV2, session }] : [];
-  });
-  const v2SessionIds = new Set(
-    parsedSessions.flatMap(({ session }) => session.sessionId ? [session.sessionId] : []),
-  );
-  const v2Dimensions = parsedSessions.flatMap(({ result, session }) => resultDimensions(result, session));
-  const legacyDimensions = aggregateLegacyDimensions(
-    (input.legacy ?? []).filter((dimension) => !dimension.sessionId || !v2SessionIds.has(dimension.sessionId)),
-  );
-
-  return [...v2Dimensions, ...legacyDimensions].filter(
-    (dimension, index, dimensions) => dimensions.findIndex((candidate) => candidate.id === dimension.id) === index,
-  );
+  return input.sessions
+    .flatMap((session) => {
+      const parsed = scoringResultV2Schema.safeParse(session.scoringResult);
+      return parsed.success ? resultDimensions(parsed.data as ScoringResultV2, session) : [];
+    })
+    .filter(
+      (dimension, index, dimensions) =>
+        dimensions.findIndex((candidate) => candidate.id === dimension.id) === index,
+    );
 }

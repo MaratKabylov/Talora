@@ -2,7 +2,7 @@ import type { TestTemplateStatus, TestVersionStatus } from "../tests/constants";
 
 export const TEST_TEMPLATE_LIST_SELECT = "id, title, category, is_system, status, updated_at, latest_version_id, latest_version_number, latest_version_status, published_version_id, published_version_number, published_version_status, version_count, has_draft";
 export const PACKAGE_LIST_SELECT = "id, title, is_system, updated_at, test_count, required_count, duration_minutes";
-export const EMPLOYEE_ASSESSMENT_LIST_SELECT = "id, title, status, updated_at, assessment_package_title, participant_count, completed_count, average_fit_score";
+export const EMPLOYEE_ASSESSMENT_LIST_SELECT = "id, title, status, updated_at, assessment_package_title, participant_count, completed_count";
 export const JOB_LIST_SELECT = "id, title, department, location, status, updated_at, assessment_packages(title)";
 
 export type TestVersionSummary = { id: string; versionNumber: number; status: TestVersionStatus };

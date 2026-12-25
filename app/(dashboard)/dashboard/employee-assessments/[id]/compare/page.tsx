@@ -9,19 +9,14 @@ import {
 import { FeedbackMessage } from "@/components/feedback-message";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  RECOMMENDATION_VALUES,
-  RISK_LEVEL_VALUES,
-} from "@/lib/candidates/constants";
 import { requireCompanyContext } from "@/lib/auth/context";
 import { ASSESSMENT_REPORT_GROUP_TITLES } from "@/lib/assessment-results/report-groups";
 import {
   EMPLOYEE_ASSESSMENT_STATUS_LABELS,
   EMPLOYEE_PARTICIPANT_STATUS_VALUES,
 } from "@/lib/employee-assessments/constants";
-import {
-  getEmployeeComparisonData,
-} from "@/lib/employee-assessments/data";
+import { parseComparisonSort } from "@/lib/comparison/pagination";
+import { getEmployeeComparisonData } from "@/lib/employee-assessments/data";
 
 type EmployeeCompareParams = Promise<{ id: string }>;
 type EmployeeCompareSearchParams = Promise<{
@@ -30,8 +25,6 @@ type EmployeeCompareSearchParams = Promise<{
   error?: string;
   message?: string;
   group?: string;
-  recommendation?: string;
-  risk?: string;
   role?: string;
   sort?: string;
   status?: string;
@@ -39,10 +32,6 @@ type EmployeeCompareSearchParams = Promise<{
 
 function validFilter<T extends string>(value: string | undefined, values: readonly T[]) {
   return values.includes(value as T) ? value ?? "" : "";
-}
-
-function formatAverage(value: number | null) {
-  return value === null ? "-" : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
 }
 
 export default async function EmployeeAssessmentComparePage({
@@ -58,9 +47,7 @@ export default async function EmployeeAssessmentComparePage({
   const pageFilters = {
     department: (query.department ?? "").slice(0, 180),
     roleTitle: (query.role ?? "").slice(0, 180),
-    recommendation: validFilter(query.recommendation, RECOMMENDATION_VALUES),
-    riskLevel: validFilter(query.risk, RISK_LEVEL_VALUES),
-    sort: query.sort === "fit_asc" ? "fit_asc" as const : "fit_desc" as const,
+    sort: parseComparisonSort(query.sort),
     status: validFilter(query.status, EMPLOYEE_PARTICIPANT_STATUS_VALUES),
   };
   const data = await getEmployeeComparisonData(context.activeCompany.id, id, pageFilters, query.cursor);
@@ -84,8 +71,7 @@ export default async function EmployeeAssessmentComparePage({
     : reportGroups[0]?.key ?? "";
   const filters: EmployeeComparisonFilters = { ...pageFilters, group: selectedGroup };
   const participants = data.participants;
-  const nextParams = new URLSearchParams({ status: filters.status, recommendation: filters.recommendation,
-    risk: filters.riskLevel, sort: filters.sort, department: filters.department,
+  const nextParams = new URLSearchParams({ status: filters.status, sort: filters.sort, department: filters.department,
     role: filters.roleTitle, group: selectedGroup });
   const firstHref = `/dashboard/employee-assessments/${id}/compare?${nextParams}`;
   if (data.nextCursor) nextParams.set("cursor", data.nextCursor);
@@ -111,7 +97,7 @@ export default async function EmployeeAssessmentComparePage({
 
       <FeedbackMessage error={query.error} message={query.message} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardDescription>Всего сотрудников</CardDescription>
@@ -122,12 +108,6 @@ export default async function EmployeeAssessmentComparePage({
           <CardHeader>
             <CardDescription>Завершили оценку</CardDescription>
             <CardTitle>{data.summary.completedCount}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Средний fit score</CardDescription>
-            <CardTitle>{formatAverage(data.summary.averageFitScore)}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
@@ -152,6 +132,7 @@ export default async function EmployeeAssessmentComparePage({
             filters={filters}
             reportGroups={reportGroups}
             roleTitles={roleTitles}
+            tests={data.tests}
           />
         </CardContent>
       </Card>
@@ -164,7 +145,7 @@ export default async function EmployeeAssessmentComparePage({
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
-          <EmployeeComparisonTable dimensions={comparisonDimensions} participants={participants} />
+          <EmployeeComparisonTable dimensions={comparisonDimensions} participants={participants} tests={data.tests} />
           <div className="mt-4 flex gap-3">
             {query.cursor ? <Link className={buttonVariants({ variant: "outline" })} href={firstHref}>К началу</Link> : null}
             {data.nextCursor ? <Link className={buttonVariants({ variant: "outline" })} href={nextHref}>Следующие 50</Link> : null}

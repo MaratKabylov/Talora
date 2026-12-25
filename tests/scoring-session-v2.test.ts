@@ -14,7 +14,6 @@ const packageTest: ScoringPackageTestRecord = {
   is_required: true,
   passing_score: null,
   test_version_id: "version-v2",
-  weight: 1,
 };
 
 function option(

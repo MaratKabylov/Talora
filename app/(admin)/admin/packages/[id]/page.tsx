@@ -77,8 +77,7 @@ export default async function AdminPackagePage({
         <CardHeader>
           <CardTitle>Тесты в пакете</CardTitle>
           <CardDescription>
-            Пакет закрепляет конкретные опубликованные версии. Веса тестов, отмеченных для overall,
-            должны в сумме составлять 100%.
+            Пакет закрепляет конкретные опубликованные версии. Минимальный процент необязателен: он только отмечается в отчёте.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">

@@ -14,15 +14,15 @@ function one<T>(value: T | T[] | null) {
 }
 
 function anomaly(application: {
-  candidate_reports: Array<{ id: string }> | null;
   completed_at: string | null;
   requires_review: boolean;
+  scoring_revision: number;
   status: string;
   test_sessions: Session[] | null;
 }) {
   const sessions = application.test_sessions ?? [];
-  if ((application.status === "completed" || application.status === "shortlisted") && !(application.candidate_reports ?? []).length) {
-    return "Нет сформированного отчета";
+  if ((application.status === "completed" || application.status === "shortlisted") && application.scoring_revision === 0) {
+    return "Результаты не рассчитаны";
   }
   if (
     application.status === "in_progress" &&

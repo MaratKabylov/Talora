@@ -13,7 +13,6 @@ export const ASSESSMENT_REPORT_GROUPS = [
 export type AssessmentReportGroup = (typeof ASSESSMENT_REPORT_GROUPS)[number];
 
 export type AssessmentThreshold = {
-  kind: "competency_minimum" | "test_passing_score";
   status: "passed" | "failed";
   value: number;
 };
@@ -44,7 +43,7 @@ export type AssessmentDimensionResult = {
   resultShape: ResultShape;
   score: number | null;
   sessionId: string | null;
-  sourceType: "criterion" | "scale" | "forced_choice" | "composite" | "legacy_competency";
+  sourceType: "criterion" | "scale" | "forced_choice" | "composite";
   testTitle: string | null;
   testVersionId: string | null;
   threshold: AssessmentThreshold | null;

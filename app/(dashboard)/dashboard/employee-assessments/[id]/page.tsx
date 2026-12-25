@@ -8,14 +8,10 @@ import { EmployeeAssessmentFields } from "@/components/employee-assessments/empl
 import { EmployeeAssessmentParticipantsTable } from "@/components/employee-assessments/employee-assessment-participants-table";
 import { InviteEmployeeForm } from "@/components/employee-assessments/invite-employee-form";
 import { FeedbackMessage } from "@/components/feedback-message";
-import { CompetencyRequirementsFields } from "@/components/jobs/competency-requirements-fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireCompanyContext } from "@/lib/auth/context";
-import {
-  updateEmployeeAssessmentAction,
-  updateEmployeeAssessmentCompetencyRequirementsAction,
-} from "@/lib/employee-assessments/actions";
+import { updateEmployeeAssessmentAction } from "@/lib/employee-assessments/actions";
 import {
   canManageEmployeeAssessments,
   EMPLOYEE_ASSESSMENT_STATUS_LABELS,
@@ -88,22 +84,6 @@ export default async function EmployeeAssessmentPage({
               packages={data.packages}
             />
             {mayManage ? <Button type="submit">Сохранить параметры</Button> : null}
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Требования к компетенциям</CardTitle>
-          <CardDescription>
-            Fit score рассчитывается автоматически как среднее измеренных компетенций. Здесь можно задать обязательные минимумы.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <form action={updateEmployeeAssessmentCompetencyRequirementsAction} className="space-y-5">
-            <input name="employeeAssessmentId" type="hidden" value={data.assessment.id} />
-            <CompetencyRequirementsFields disabled={!mayManage} requirements={data.requirements} />
-            {mayManage ? <Button type="submit">Сохранить требования</Button> : null}
           </form>
         </CardContent>
       </Card>

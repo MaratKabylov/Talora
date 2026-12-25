@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireCompanyContext } from "@/lib/auth/context";
-import { contributingWeightPercent } from "@/lib/packages/overall-contribution";
 import { createClient } from "@/lib/supabase/server";
 
 import { canManageAssessmentPackages } from "./constants";
@@ -41,10 +40,6 @@ const packageSchema = z.object({
 });
 
 const packageTestSchema = z.object({
-  contributesToOverall: z.preprocess(
-    (value) => (value === "true" ? true : value === "false" ? false : value),
-    z.boolean({ error: "Укажите, участвует ли тест в overall." }),
-  ),
   isRequired: z.boolean(),
   orderIndex: z.preprocess(
     (value) => {
@@ -58,35 +53,9 @@ const packageTestSchema = z.object({
   ),
   passingScore: optionalPercentage,
   testVersionId: z.string().uuid(),
-  weightPercent: z.preprocess(
-    (value) => {
-      const text = typeof value === "string" ? value.trim().replace(",", ".") : "";
-      return text ? Number(text) : 0;
-    },
-    z
-      .number({ error: "Укажите вес теста числом." })
-      .min(0, "Вес теста не может быть меньше 0.")
-      .max(100, "Вес теста не может быть больше 100."),
-  ),
 });
 
-const packageTestsSchema = z.array(packageTestSchema).superRefine((tests, context) => {
-  if (tests.length === 0) {
-    context.addIssue({
-      code: "custom",
-      message: "Добавьте хотя бы один опубликованный тест в пакет.",
-    });
-    return;
-  }
-
-  const sum = contributingWeightPercent(tests);
-  if (Math.abs(sum - 100) > 0.01) {
-    context.addIssue({
-      code: "custom",
-      message: `Сумма весов тестов, участвующих в overall, должна быть 100%. Сейчас: ${sum.toLocaleString("ru-RU")}%.`,
-    });
-  }
-});
+const packageTestsSchema = z.array(packageTestSchema).min(1, "Добавьте хотя бы один опубликованный тест в пакет.");
 
 function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -118,36 +87,27 @@ function parsePackageTests(formData: FormData) {
   return packageTestsSchema.safeParse(
     versionIds
       .filter((versionId) => formData.get(`include_${versionId}`) === "on")
-      .map((versionId) => {
-        const contributesToOverall = formString(formData, `overall_${versionId}`);
-        return {
-          contributesToOverall,
-          isRequired: formData.get(`required_${versionId}`) === "on",
-          orderIndex: formString(formData, `order_${versionId}`),
-          passingScore: formString(formData, `passing_${versionId}`),
-          testVersionId: versionId,
-          weightPercent: contributesToOverall === "false"
-            ? "0"
-            : formString(formData, `weight_${versionId}`),
-        };
-      }),
+      .map((versionId) => ({
+        isRequired: formData.get(`required_${versionId}`) === "on",
+        orderIndex: formString(formData, `order_${versionId}`),
+        passingScore: formString(formData, `passing_${versionId}`),
+        testVersionId: versionId,
+      })),
   );
 }
 
 function toRpcRows(tests: z.infer<typeof packageTestsSchema>) {
   return tests.map((test) => ({
-    contributes_to_overall: test.contributesToOverall,
     is_required: test.isRequired,
     order_index: test.orderIndex,
     passing_score: test.passingScore,
     test_version_id: test.testVersionId,
-    weight: test.contributesToOverall ? test.weightPercent / 100 : 0,
   }));
 }
 
 function packageTestErrorMessage(message: string) {
-  if (message.includes("sum to 100")) {
-    return "Сумма весов тестов, участвующих в overall, должна быть 100%.";
+  if (message.includes("Profile tests cannot have a minimum score")) {
+    return "Минимальный балл нельзя задать тесту-профилю: у него нет процента.";
   }
 
   if (message.includes("at least one test")) {

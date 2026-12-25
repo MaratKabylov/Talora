@@ -6,13 +6,10 @@ import { CancelEmployeeAssessmentForm } from "@/components/employee-assessments/
 import { FeedbackMessage } from "@/components/feedback-message";
 import { AssessmentDimensionsReport } from "@/components/reports/assessment-dimensions-report";
 import { ReportAnswerPagesNote, ReportDetailsPagination } from "@/components/reports/report-details-pagination";
+import { TestResultsReport, TestSummaryCards } from "@/components/reports/test-results-report";
 import { ScoringResultDetails } from "@/components/scoring-result-details";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  RECOMMENDATION_LABELS,
-  RISK_LEVEL_LABELS,
-} from "@/lib/candidates/constants";
 import { requireCompanyContext } from "@/lib/auth/context";
 import {
   canCancelEmployeeAssessment,
@@ -59,18 +56,6 @@ function formatScore(value: number | null | undefined) {
   return value === null || value === undefined
     ? "-"
     : `${value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
-}
-
-function objectLabel(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return String(value ?? "");
-  }
-
-  const record = value as Record<string, unknown>;
-  const label = record.label ?? record.title ?? record.competencyKey ?? record.risk_key;
-  const percentage = record.percentage;
-
-  return `${String(label ?? "Пункт")}${typeof percentage === "number" ? `: ${formatScore(percentage)}` : ""}`;
 }
 
 function formatDateTime(value: string) {
@@ -151,50 +136,19 @@ export default async function EmployeeAssessmentReportPage({
 
       <FeedbackMessage error={feedback.error} message={feedback.message} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Card>
-          <CardHeader>
-            <CardDescription>Статус</CardDescription>
-            <CardTitle className="text-xl">
-              {EMPLOYEE_PARTICIPANT_STATUS_LABELS[data.participant.status]}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Overall score</CardDescription>
-            <CardTitle>{formatScore(data.participant.overallScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Fit score</CardDescription>
-            <CardTitle>{formatScore(data.participant.fitScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Рекомендация</CardDescription>
-            <CardTitle className="text-xl">
-              {data.participant.requiresReview
-                ? RECOMMENDATION_LABELS.requires_review
-                : data.participant.recommendation
-                  ? RECOMMENDATION_LABELS[data.participant.recommendation] ?? data.participant.recommendation
-                  : "-"}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Риск</CardDescription>
-            <CardTitle className="text-xl">
-              {data.participant.riskLevel
-                ? RISK_LEVEL_LABELS[data.participant.riskLevel] ?? data.participant.riskLevel
-                : "-"}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+      {data.participant.requiresReview ? (
+        <p className="rounded-md border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+          В отчете есть развернутые ответы, требующие ручной проверки.
+        </p>
+      ) : null}
+
+      <TestSummaryCards
+        completedAt={data.participant.completedAt}
+        statusLabel={EMPLOYEE_PARTICIPANT_STATUS_LABELS[data.participant.status]}
+        tests={data.tests}
+      />
+
+      <TestResultsReport tests={data.tests} />
 
       <Card>
         <CardHeader>
@@ -231,61 +185,7 @@ export default async function EmployeeAssessmentReportPage({
 
       <AssessmentDimensionsReport groups={data.groups} highlights={data.highlights} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Сильные стороны</CardTitle>
-            <CardDescription>Автоматическая сводка по высоким компетенциям.</CardDescription>
-          </CardHeader>
-          <CardContent className="pt-6">
-            {data.report?.strengths.length ? (
-              <ul className="space-y-2 text-sm">
-                {data.report.strengths.map((item, index) => (
-                  <li className="rounded-md bg-muted/50 p-3" key={index}>
-                    {objectLabel(item)}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">Пока нет рассчитанных сильных сторон.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Риски и вопросы</CardTitle>
-            <CardDescription>Зоны, которые стоит обсудить с сотрудником или руководителем.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-6">
-            {data.report?.risks.length ? (
-              <ul className="space-y-2 text-sm">
-                {data.report.risks.map((item, index) => (
-                  <li className="rounded-md bg-muted/50 p-3" key={index}>
-                    {objectLabel(item)}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">Скоринговых рисков нет.</p>
-            )}
-            {data.report?.interviewQuestions.length ? (
-              <div className="space-y-2">
-                <h2 className="text-sm font-medium">Вопросы для обсуждения</h2>
-                <ul className="space-y-2 text-sm">
-                  {data.report.interviewQuestions.map((item, index) => (
-                    <li className="rounded-md border p-3" key={index}>
-                      {objectLabel(item)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Suspense fallback={<ReportDetailsSkeleton title="Тесты" />}>
+      <Suspense fallback={<ReportDetailsSkeleton title="Ответы сотрудника" />}>
         <EmployeeTestDetails
           detailsPromise={detailsPromise}
           pageParams={detailsPageParams}
@@ -333,8 +233,8 @@ async function EmployeeIntegrityDetails({
           <div>
             <CardTitle>Контроль прохождения</CardTitle>
             <CardDescription className="mt-1">
-              События показываются отдельно и не изменяют overall score или fit score. Сводка
-              рассчитана по текущей странице журнала.
+              События показываются отдельно и не изменяют результаты тестов. Сводка рассчитана
+              по текущей странице журнала.
             </CardDescription>
           </div>
           <span
@@ -435,7 +335,7 @@ async function EmployeeTestDetails({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Тесты</CardTitle>
+        <CardTitle>Ответы сотрудника</CardTitle>
         <CardDescription>
           {details.answerCounts.hasCorrectness
             ? `История прохождения тестов. Всего верных ответов: ${details.answerCounts.correct}, неверных: ${details.answerCounts.incorrect}.`

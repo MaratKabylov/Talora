@@ -1,7 +1,6 @@
-import type { AssessmentDomain, ResultShape } from "@/lib/scoring/types";
+import type { AssessmentDomain } from "@/lib/scoring/types";
 
-import { getLegacyAssessmentDimension } from "./legacy-registry.ts";
-import type { AssessmentDimensionResult, AssessmentReportGroup } from "./types";
+import type { AssessmentReportGroup } from "./types";
 
 export const ASSESSMENT_REPORT_GROUP_TITLES: Record<AssessmentReportGroup, string> = {
   behavior: "Поведенческий профиль",
@@ -15,14 +14,7 @@ export const ASSESSMENT_REPORT_GROUP_TITLES: Record<AssessmentReportGroup, strin
 
 export function resolveAssessmentReportGroup(input: {
   assessmentDomain: AssessmentDomain;
-  legacyKey?: string | null;
-  resultShape: ResultShape;
-  sourceType: AssessmentDimensionResult["sourceType"];
 }): AssessmentReportGroup {
-  if (input.sourceType === "legacy_competency" && input.legacyKey) {
-    return getLegacyAssessmentDimension(input.legacyKey)?.group ?? "other";
-  }
-
   if (input.assessmentDomain === "learning" || input.assessmentDomain === "attention") {
     return "cognitive";
   }
@@ -33,8 +25,4 @@ export function resolveAssessmentReportGroup(input: {
     return "knowledge_skills";
   }
   return "other";
-}
-
-export function isProfileReportGroup(group: AssessmentReportGroup) {
-  return group === "motivation" || group === "personality" || group === "behavior";
 }

@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { EmployeeAssessmentFields } from "@/components/employee-assessments/employee-assessment-fields";
 import { FeedbackMessage } from "@/components/feedback-message";
-import { CompetencyRequirementsFields } from "@/components/jobs/competency-requirements-fields";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,15 +49,6 @@ export default async function NewEmployeeAssessmentPage({
         <CardContent className="pt-6">
           <form action={createEmployeeAssessmentAction} className="space-y-8" noValidate>
             <EmployeeAssessmentFields disabled={!mayManage} packages={packages} />
-            <div className="space-y-3">
-              <div>
-                <h2 className="text-sm font-medium">Требования к компетенциям</h2>
-                <p className="text-sm text-muted-foreground">
-                  Fit score рассчитывается автоматически как среднее измеренных компетенций. Здесь можно задать обязательные минимумы.
-                </p>
-              </div>
-              <CompetencyRequirementsFields disabled={!mayManage} />
-            </div>
             {mayManage ? (
               <PendingSubmitButton pendingText="Создаем оценку..." type="submit">
                 Создать оценку

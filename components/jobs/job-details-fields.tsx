@@ -106,20 +106,6 @@ export function JobDetailsFields({
             </p>
           ) : null}
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="passingScore">Проходной балл, %</Label>
-          <Input
-            defaultValue={job?.passingScore ?? ""}
-            disabled={disabled}
-            id="passingScore"
-            max="100"
-            min="0"
-            name="passingScore"
-            placeholder="Например, 65"
-            step="0.01"
-            type="number"
-          />
-        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor="description">Описание</Label>

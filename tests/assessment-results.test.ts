@@ -9,10 +9,6 @@ import {
   extractScoringDefinitionMetadata,
 } from "../lib/assessment-results/collect-dimensions.ts";
 import { buildAssessmentHighlights } from "../lib/assessment-results/highlights.ts";
-import {
-  buildLegacyLearningFallback,
-  mergeLegacyPresentationInputs,
-} from "../lib/assessment-results/legacy-inputs.ts";
 import { resolveAssessmentReportGroup } from "../lib/assessment-results/report-groups.ts";
 import { summarizeAssessmentDimensions } from "../lib/assessment-results/summarize-dimensions.ts";
 import { resolveCandidateSessionPassingScore } from "../lib/reports/candidate-session-passing-score.ts";
@@ -62,7 +58,7 @@ function profileResult() {
   };
 }
 
-test("report group resolver covers v2 domains and legacy mappings", () => {
+test("report group resolver covers the assessment domains", () => {
   const v2Cases = [
     ["learning", "cognitive"],
     ["attention", "cognitive"],
@@ -73,74 +69,14 @@ test("report group resolver covers v2 domains and legacy mappings", () => {
   ] as const;
   for (const [assessmentDomain, expected] of v2Cases) {
     assert.equal(
-      resolveAssessmentReportGroup({
-        assessmentDomain,
-        resultShape: assessmentDomain === "motivation" || assessmentDomain === "personality"
-          ? "profile"
-          : "score",
-        sourceType: "scale",
-      }),
+      resolveAssessmentReportGroup({ assessmentDomain }),
       expected,
     );
   }
-  assert.equal(
-    resolveAssessmentReportGroup({
-      assessmentDomain: "behavior",
-      resultShape: "profile",
-      sourceType: "forced_choice",
-    }),
-    "behavior",
-  );
-  for (const [legacyKey, expected] of [
-    ["motivation_result", "motivation"],
-    ["responsibility", "work_competencies"],
-    ["attention_to_detail", "cognitive"],
-    ["learning_ability", "cognitive"],
-  ] as const) {
-    assert.equal(
-      resolveAssessmentReportGroup({
-        assessmentDomain: "other",
-        legacyKey,
-        resultShape: "score",
-        sourceType: "legacy_competency",
-      }),
-      expected,
-    );
-  }
+  assert.equal(resolveAssessmentReportGroup({ assessmentDomain: "behavior" }), "behavior");
 });
 
-test("legacy dimensions use explicit report groups and neutral profile labels", () => {
-  const dimensions = collectAssessmentDimensions({
-    legacy: [
-      {
-        isBelowMinimum: false,
-        key: "attention_to_detail",
-        minimumScore: null,
-        percentage: 75,
-      },
-      {
-        isBelowMinimum: false,
-        key: "motivation_autonomy",
-        minimumScore: null,
-        percentage: 82,
-      },
-    ],
-  });
-
-  assert.deepEqual(
-    dimensions.map((dimension) => [dimension.key, dimension.reportGroup]),
-    [
-      ["attention_to_detail", "cognitive"],
-      ["motivation_autonomy", "motivation"],
-    ],
-  );
-  assert.equal(dimensions[0].thresholdStatus, "not_configured");
-  assert.equal(dimensions[1].title, "Автономия");
-  assert.equal(dimensions[1].interpretationDirection, "neutral");
-  assert.equal(dimensions[1].thresholdStatus, "not_applicable");
-});
-
-test("v2 dimensions use definition titles and replace overlapping legacy profile rows", () => {
+test("profile dimensions use definition titles and stay neutral", () => {
   const definition = extractScoringDefinitionMetadata({
     composites: [],
     scales: [
@@ -149,15 +85,6 @@ test("v2 dimensions use definition titles and replace overlapping legacy profile
     ],
   });
   const dimensions = collectAssessmentDimensions({
-    legacy: [
-      {
-        isBelowMinimum: false,
-        key: "motivation_autonomy",
-        minimumScore: null,
-        percentage: 70,
-        sessionId: "session-v2",
-      },
-    ],
     sessions: [{ definition, scoringResult: profileResult(), sessionId: "session-v2" }],
   });
 
@@ -363,264 +290,6 @@ test("composite titles are preserved and duplicate score IDs stay isolated by te
   );
 });
 
-test("mixed legacy/v2 deduplicates only the matching session and aggregates legacy raw totals", () => {
-  const dimensions = collectAssessmentDimensions({
-    legacy: [
-      {
-        isBelowMinimum: false,
-        key: "motivation_autonomy",
-        maxScore: 10,
-        percentage: 80,
-        score: 8,
-        sessionId: "legacy-a",
-        testVersionId: "legacy-version",
-      },
-      {
-        isBelowMinimum: false,
-        key: "motivation_autonomy",
-        maxScore: 5,
-        percentage: 40,
-        score: 2,
-        sessionId: "legacy-b",
-        testVersionId: "legacy-version-2",
-      },
-      {
-        isBelowMinimum: false,
-        key: "motivation_autonomy",
-        maxScore: 5,
-        percentage: 100,
-        score: 5,
-        sessionId: "v2-session",
-        testVersionId: "v2-version",
-      },
-    ],
-    sessions: [{
-      definition: extractScoringDefinitionMetadata({
-        scales: [{ displayOrder: 1, id: "autonomy", title: "Автономия v2" }],
-      }),
-      scoringResult: profileResult(),
-      sessionId: "v2-session",
-      testVersionId: "v2-version",
-    }],
-  });
-  const legacy = dimensions.find((dimension) => dimension.sourceType === "legacy_competency");
-  assert.equal(dimensions.length, 3);
-  assert.equal(legacy?.normalizedScore, 66.67);
-});
-
-test("legacy aggregation uses persisted percentages instead of reconstructing them from raw scores", () => {
-  const single = collectAssessmentDimensions({
-    legacy: [{
-      isBelowMinimum: false,
-      key: "responsibility",
-      maxScore: 1,
-      percentage: 0,
-      score: -1,
-    }],
-  });
-  assert.equal(single[0].normalizedScore, 0);
-
-  const weighted = collectAssessmentDimensions({
-    legacy: [
-      { isBelowMinimum: false, key: "responsibility", maxScore: 1, percentage: 0, score: -1 },
-      { isBelowMinimum: false, key: "responsibility", maxScore: 1, percentage: 50, score: 0 },
-      { isBelowMinimum: false, key: "responsibility", maxScore: 1, percentage: 100, score: 1 },
-    ],
-  });
-  assert.equal(weighted[0].normalizedScore, 50);
-
-  const summaryFallback = collectAssessmentDimensions({
-    legacy: [
-      { isBelowMinimum: false, key: "responsibility", percentage: 10, summaryPercentage: 67 },
-      { isBelowMinimum: false, key: "responsibility", percentage: 90, summaryPercentage: 67 },
-    ],
-  });
-  assert.equal(summaryFallback[0].normalizedScore, 67);
-});
-
-test("legacy input merge preserves unlinked rows, fills missing summary keys, and keeps v2 compatibility", () => {
-  const summaryRows = [
-    {
-      interpretationDirection: "lower_is_better" as const,
-      isBelowMinimum: false,
-      key: "responsibility",
-      percentage: 64,
-    },
-    {
-      interpretationDirection: "neutral" as const,
-      isBelowMinimum: false,
-      key: "motivation_autonomy",
-      percentage: 72,
-    },
-  ];
-  const merged = mergeLegacyPresentationInputs({
-    linkedRows: [{
-      isBelowMinimum: false,
-      key: "responsibility",
-      percentage: 70,
-      sessionId: "legacy-session",
-    }],
-    summaryRows,
-    unlinkedRows: [{
-      isBelowMinimum: false,
-      key: "responsibility",
-      percentage: 50,
-    }],
-  });
-  assert.equal(merged.length, 3);
-  assert.equal(merged.filter((row) => row.key === "responsibility").length, 2);
-  assert.ok(merged.filter((row) => row.key === "responsibility").every(
-    (row) => row.interpretationDirection === "lower_is_better" && row.summaryPercentage === 64,
-  ));
-  const [conflict] = mergeLegacyPresentationInputs({
-    linkedRows: [{
-      interpretationDirection: "higher_is_better",
-      isBelowMinimum: false,
-      key: "responsibility",
-      percentage: 70,
-    }],
-    summaryRows: [{
-      interpretationDirection: "lower_is_better",
-      isBelowMinimum: false,
-      key: "responsibility",
-      percentage: 70,
-    }],
-  });
-  assert.equal(conflict.interpretationDirection, "neutral");
-
-  const dimensions = collectAssessmentDimensions({
-    legacy: mergeLegacyPresentationInputs({
-      linkedRows: [
-        { isBelowMinimum: false, key: "responsibility", percentage: 30, sessionId: "v2-session" },
-        { isBelowMinimum: false, key: "communication", percentage: 55, sessionId: "legacy-session" },
-      ],
-      unlinkedRows: [
-        { isBelowMinimum: false, key: "responsibility", percentage: 45 },
-        { isBelowMinimum: false, key: "learning_ability", percentage: 60 },
-      ],
-    }),
-    sessions: [{
-      definition: extractScoringDefinitionMetadata({
-        scales: [{ displayOrder: 1, id: "responsibility", title: "Responsibility v2" }],
-      }),
-      scoringResult: objectiveResult({
-        assessmentDomain: "behavior",
-        criterionScores: [],
-        resultShape: "profile",
-        scaleScores: [score("responsibility", 76)],
-      }),
-      sessionId: "v2-session",
-    }],
-  });
-  assert.ok(dimensions.some((dimension) => dimension.sourceType === "scale" && dimension.key === "responsibility"));
-  assert.ok(dimensions.some((dimension) => dimension.sourceType === "legacy_competency" && dimension.key === "responsibility"));
-  assert.ok(dimensions.some((dimension) => dimension.key === "communication"));
-  assert.ok(dimensions.some((dimension) => dimension.key === "learning_ability"));
-});
-
-test("legacy learning test result fills a missing competency row without duplicating a stored score", () => {
-  const fallback = buildLegacyLearningFallback({
-    category: "learning_ability",
-    existingRows: [],
-    percentage: 50,
-    score: 8,
-    sessionId: "learning-session",
-    testTitle: "Обучаемость",
-    testVersionId: "learning-version",
-  });
-  assert.deepEqual(fallback, {
-    isBelowMinimum: false,
-    key: "learning_ability",
-    maxScore: null,
-    minimumScore: null,
-    percentage: 50,
-    score: 8,
-    sessionId: "learning-session",
-    testTitle: "Обучаемость",
-    testVersionId: "learning-version",
-  });
-  assert.equal(buildLegacyLearningFallback({
-    category: "learning_ability",
-    existingRows: [fallback!],
-    percentage: 50,
-    sessionId: "learning-session",
-    testVersionId: "learning-version",
-  }), null);
-  assert.equal(buildLegacyLearningFallback({
-    category: "attention_to_detail",
-    existingRows: [],
-    percentage: 28.13,
-    sessionId: "attention-session",
-    testVersionId: "attention-version",
-  }), null);
-
-  const groups = summarizeAssessmentDimensions(collectAssessmentDimensions({
-    legacy: [
-      fallback!,
-      {
-        isBelowMinimum: false,
-        key: "attention_to_detail",
-        percentage: 28.13,
-        sessionId: "attention-session",
-      },
-    ],
-  }));
-  assert.deepEqual(
-    groups[0].dimensions.map((dimension) => [dimension.title, dimension.normalizedScore]),
-    [["Обучаемость", 50], ["Внимательность", 28.13]],
-  );
-});
-
-test("legacy interpretation direction conflicts resolve to neutral", () => {
-  const [dimension] = collectAssessmentDimensions({
-    legacy: [
-      { interpretationDirection: "higher_is_better", isBelowMinimum: false, key: "responsibility", percentage: 70 },
-      { interpretationDirection: "lower_is_better", isBelowMinimum: false, key: "responsibility", percentage: 60 },
-    ],
-  });
-  assert.equal(dimension.interpretationDirection, "neutral");
-});
-
-test("matching legacy competency and v2 scale keys do not duplicate within a behavior session", () => {
-  const dimensions = collectAssessmentDimensions({
-    legacy: [
-      {
-        isBelowMinimum: false,
-        key: "responsibility",
-        maxScore: 10,
-        percentage: 70,
-        score: 7,
-        sessionId: "behavior-v2",
-      },
-      {
-        isBelowMinimum: false,
-        key: "communication",
-        maxScore: 10,
-        percentage: 60,
-        score: 6,
-        sessionId: "behavior-legacy",
-      },
-    ],
-    sessions: [{
-      definition: extractScoringDefinitionMetadata({
-        scales: [{ displayOrder: 1, id: "responsibility", title: "Ответственность v2" }],
-      }),
-      scoringResult: objectiveResult({
-        assessmentDomain: "behavior",
-        criterionScores: [],
-        resultShape: "profile",
-        scaleScores: [score("responsibility", 76)],
-      }),
-      sessionId: "behavior-v2",
-      testVersionId: "behavior-version",
-    }],
-  });
-  assert.deepEqual(
-    dimensions.map((dimension) => [dimension.sourceType, dimension.key]),
-    [["scale", "responsibility"], ["legacy_competency", "communication"]],
-  );
-});
-
 test("threshold, interpretation, norm, and definition order remain distinct", () => {
   const result = objectiveResult({
     criterionScores: [{
@@ -646,7 +315,6 @@ test("threshold, interpretation, norm, and definition order remain distinct", ()
   });
   assert.equal(dimension.thresholdStatus, "failed");
   assert.deepEqual(dimension.threshold, {
-    kind: "test_passing_score",
     status: "failed",
     value: 75,
   });
@@ -658,21 +326,7 @@ test("threshold, interpretation, norm, and definition order remain distinct", ()
   });
 });
 
-test("thresholds are typed and unavailable values are never failed", () => {
-  const [legacy] = collectAssessmentDimensions({
-    legacy: [{
-      isBelowMinimum: false,
-      key: "responsibility",
-      minimumScore: 70,
-      percentage: 72,
-    }],
-  });
-  assert.deepEqual(legacy.threshold, {
-    kind: "competency_minimum",
-    status: "passed",
-    value: 70,
-  });
-
+test("unavailable values are never failed", () => {
   const unavailableResult = objectiveResult({
     criterionScores: [{
       ...score("criterion_total"),
@@ -744,7 +398,6 @@ test("v2 overall threshold uses overallScore when normalized score is absent", (
   assert.equal(failed[0].valueStatus, "available");
   assert.equal(failed[0].normalizedScore, 72);
   assert.deepEqual(failed[0].threshold, {
-    kind: "test_passing_score",
     status: "failed",
     value: 75,
   });
@@ -753,7 +406,6 @@ test("v2 overall threshold uses overallScore when normalized score is absent", (
   const passed = collectComposite(80);
   assert.equal(passed[0].normalizedScore, 80);
   assert.deepEqual(passed[0].threshold, {
-    kind: "test_passing_score",
     status: "passed",
     value: 75,
   });
@@ -763,23 +415,20 @@ test("v2 overall threshold uses overallScore when normalized score is absent", (
   assert.notEqual(missing[0].thresholdStatus, "failed");
 });
 
-test("candidate and employee paths merge all legacy inputs and expose direction and threshold semantics", () => {
-  const employeeDataSource = readFileSync(new URL("../lib/employee-assessments/data.ts", import.meta.url), "utf8");
-  const candidateDataSource = readFileSync(new URL("../lib/reports/data.ts", import.meta.url), "utf8");
-  const sharedUiSource = readFileSync(
-    new URL("../components/reports/assessment-dimensions-report.tsx", import.meta.url),
-    "utf8",
-  );
-
-  for (const source of [employeeDataSource, candidateDataSource]) {
-    assert.match(source, /mergeLegacyPresentationInputs/);
-    assert.doesNotMatch(source, /sessionLegacy\.length\s*>\s*0/);
-    assert.match(source, /interpretation_direction/);
+test("both report paths build the shared per-test results and show no package total", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  for (const path of ["../lib/employee-assessments/data.ts", "../lib/reports/data.ts"]) {
+    assert.match(read(path), /buildReportTestResults\(/);
   }
-  assert.match(sharedUiSource, /Обязательный минимум выполнен/);
-  assert.match(sharedUiSource, /Проходной балл достигнут/);
-  assert.match(sharedUiSource, /Недостаточно данных/);
-  assert.match(sharedUiSource, /dimension\.threshold !== null/);
+  for (const path of [
+    "../app/(dashboard)/dashboard/applications/[id]/report/page.tsx",
+    "../app/(dashboard)/dashboard/employee-assessments/participants/[id]/report/page.tsx",
+  ]) {
+    assert.match(read(path), /<TestSummaryCards/);
+    assert.match(read(path), /<TestResultsReport/);
+    assert.doesNotMatch(read(path), /overall|fit score|рекомендаци/i);
+  }
+  assert.match(read("../components/reports/assessment-dimensions-report.tsx"), /Недостаточно данных/);
 });
 
 test("candidate sessions freeze package scoring configuration with a legacy fallback", () => {
@@ -789,7 +438,6 @@ test("candidate sessions freeze package scoring configuration with a legacy fall
   );
   const scoringSource = readFileSync(new URL("../lib/scoring/service.ts", import.meta.url), "utf8");
   assert.match(migration, /package_passing_score/);
-  assert.match(migration, /package_contributes_to_overall/);
   assert.match(migration, /freeze_test_session_package_configuration/);
   assert.match(scoringSource, /hasFrozenPackageConfiguration/);
 });

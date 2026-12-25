@@ -13,7 +13,9 @@ const views = {
   test_template_list: `company_id,${TEST_TEMPLATE_LIST_SELECT}`,
   assessment_package_list: `company_id,${PACKAGE_LIST_SELECT}`,
   employee_assessment_list: `company_id,${EMPLOYEE_ASSESSMENT_LIST_SELECT}`,
-  job_comparison_summary: "id,company_id,participant_count,completed_count,shortlisted_count,average_fit_score",
+  job_comparison_summary: "id,company_id,participant_count,completed_count,shortlisted_count",
+  job_comparison_tests: "company_id,job_id,test_version_id,title,version_number,result_shape,order_index",
+  employee_comparison_tests: "company_id,employee_assessment_id,test_version_id,title,version_number,result_shape,order_index",
   employee_comparison_filters: "id,company_id,departments,role_titles",
 };
 const functions = ["list_company_test_templates", "list_company_assessment_packages"];
@@ -65,12 +67,13 @@ export async function runRemoteCheck(env, fetchImpl = fetch) {
   const embeddings = [
     ["jobs-package-embedding", service.from("jobs").select(JOB_LIST_SELECT).eq("company_id", zero).limit(0)],
     ["candidate-list-embedding", service.from("candidate_applications")
-      .select("id,status,fit_score,requires_review,created_at,candidates!inner(id),jobs(id),invitations(id,status,created_at)")
+      .select("id,status,requires_review,created_at,candidates!inner(id),jobs(id),invitations(id,status,created_at)")
       .eq("company_id", zero).order("created_at", { referencedTable: "invitations", ascending: false })
       .order("id", { referencedTable: "invitations", ascending: false }).limit(1, { referencedTable: "invitations" }).limit(0)],
-    ["candidate-comparison-embedding", service.from("candidate_applications")
-      .select("id,fit_score,candidates!inner(id),application_competency_summary(competency_key,percentage)")
-      .eq("company_id", zero).eq("job_id", zero).order("fit_score", { ascending: false, nullsFirst: false }).order("id").limit(0)],
+    ["candidate-comparison-rows", service.rpc("job_comparison_rows", { target_job_id: zero }, { get: true })
+      .select("id,percentage").eq("company_id", zero).order("completed_at", { ascending: false, nullsFirst: false }).order("id").limit(0)],
+    ["candidate-comparison-scores", service.from("test_results")
+      .select("application_id,percentage,test_sessions(package_passing_score)").eq("application_id", zero).limit(0)],
   ];
   for (const [name, query] of embeddings) {
     const response = await query;

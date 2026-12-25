@@ -989,7 +989,7 @@ export function getTalviaTestImportWarnings(summary: TalviaTestImportSummary) {
   ];
   if (summary.openTextCount > 0) {
     warnings.push(
-      "Открытые ответы требуют ручной проверки; пока такой тест не участвует в итоговом overall score.",
+      "Открытые ответы требуют ручной проверки; до неё у теста нет итогового процента.",
     );
   }
   if (summary.remediationQuestionCount > 0) {
@@ -1008,14 +1008,14 @@ export function getTalviaTestImportWarnings(summary: TalviaTestImportSummary) {
     );
   }
   if (summary.competencyKeys.some(isLegacyMotivationDimension)) {
-    warnings.push("Мотивационные компетенции сохраняются в профиле, но не влияют на fit score.");
+    warnings.push("Мотивационные шкалы описывают профиль и не дают процента за тест.");
   }
   if (
     (summary.assessmentDomain === "motivation" || summary.assessmentDomain === "personality") &&
     summary.resultShape !== "profile"
   ) {
     warnings.push(
-      "Для мотивационных и личностных методик рекомендуется профильный результат. Objective overall для score/hybrid необходимо отдельно методологически обосновать.",
+      "Для мотивационных и личностных методик рекомендуется профильный результат. Общий процент для score/hybrid необходимо отдельно методологически обосновать.",
     );
   }
   return warnings;

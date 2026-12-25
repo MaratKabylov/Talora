@@ -23,10 +23,10 @@ test("normal completion, recalculation and queued completion use atomic persiste
   assert.equal((service.match(/"try_persist_queued_scoring_snapshot"/g) ?? []).length, 2);
   assert.match(service, /p_scope: "candidate"/);
   assert.match(service, /p_scope: "employee"/);
-  assert.match(service, /candidateSnapshot = \{[\s\S]*competency_scores:[\s\S]*results:[\s\S]*summaries:/);
-  assert.match(service, /employeeSnapshot = \{[\s\S]*dimensions:[\s\S]*results:[\s\S]*summaries:/);
+  assert.match(service, /candidateSnapshot = \{[\s\S]*aggregate:[\s\S]*answers:[\s\S]*results:[\s\S]*sessions:/);
+  assert.match(service, /employeeSnapshot = \{[\s\S]*dimensions:[\s\S]*results:[\s\S]*sessions:/);
   assert.doesNotMatch(service, /\.from\("test_results"\)\s*\.upsert/);
-  assert.doesNotMatch(service, /\.from\("candidate_reports"\)\.upsert/);
+  assert.doesNotMatch(service, /overall_score|fit_score|recommendation|risk_level/);
 });
 
 test("the persistence wrapper returns stale-writer conflicts without a database error", () => {

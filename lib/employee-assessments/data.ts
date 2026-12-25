@@ -1,5 +1,17 @@
 import { listPage, type ListParams, type ListReadQuery } from "@/lib/lists/pagination";
-import { comparisonPage, COMPARISON_PAGE_SIZE, DEFAULT_COMPARISON_FILTERS, type ComparisonPageFilters } from "@/lib/comparison/pagination";
+import {
+  comparisonPage,
+  COMPARISON_PAGE_SIZE,
+  comparisonSortVersionId,
+  comparisonTestColumns,
+  DEFAULT_COMPARISON_FILTERS,
+  type ComparisonPageFilters,
+  type ComparisonTestColumn,
+  type ComparisonTestRecord,
+  type ComparisonTestScore,
+  type ComparisonTestScoreRecord,
+  groupComparisonScores,
+} from "@/lib/comparison/pagination";
 import { EMPLOYEE_ASSESSMENT_LIST_SELECT } from "@/lib/lists/read-models";
 import { createClient } from "@/lib/supabase/server";
 import { measureServerOperation } from "@/lib/observability/server-performance";
@@ -7,13 +19,8 @@ import { renderStructuredAnswer } from "@/lib/answers/render-structured-answer";
 import {
   collectAssessmentDimensions,
   extractScoringDefinitionMetadata,
-  type LegacyDimensionInput,
 } from "@/lib/assessment-results/collect-dimensions";
 import { buildAssessmentHighlights } from "@/lib/assessment-results/highlights";
-import {
-  buildLegacyLearningFallback,
-  mergeLegacyPresentationInputs,
-} from "@/lib/assessment-results/legacy-inputs";
 import {
   materializedEmployeeDimensionValue,
   type EmployeeMaterializedDimensionRow,
@@ -24,9 +31,8 @@ import type {
   AssessmentDimensionResult,
   AssessmentHighlight,
 } from "@/lib/assessment-results/types";
-import type { InvitationStatus, Recommendation, RiskLevel } from "@/lib/candidates/constants";
-import type { CompetencyKey } from "@/lib/jobs/constants";
-import type { InterpretationDirection } from "@/lib/scoring/interpretation-policy";
+import type { InvitationStatus } from "@/lib/candidates/constants";
+import { buildReportTestResults, type ReportTestResult } from "@/lib/reports/test-results";
 import {
   buildReportScoringDetails,
   type ReportScoringDetails,
@@ -74,16 +80,9 @@ type EmployeeAssessmentRecord = {
   created_at: string;
   description: string | null;
   id: string;
-  passing_score: number | null;
   status: EmployeeAssessmentStatus;
   title: string;
   updated_at: string;
-};
-
-type RequirementRecord = {
-  competency_key: CompetencyKey;
-  is_required: boolean;
-  minimum_score: number | null;
 };
 
 type EmployeeRecord = {
@@ -110,34 +109,11 @@ type ParticipantRecord = {
   created_at: string;
   current_stage: string | null;
   employee_assessment_invitations?: InvitationRecord[] | null;
-  employee_assessment_competency_summary?: SummaryRecord[] | null;
   employee_id: string;
   employees: Relation<EmployeeRecord>;
-  fit_score: number | null;
   id: string;
-  overall_score: number | null;
-  recommendation: Recommendation | string | null;
   requires_review: boolean;
-  risk_level: RiskLevel | null;
-  scoring_revision: number;
   status: EmployeeParticipantStatus;
-};
-
-type SummaryRecord = {
-  competency_key: CompetencyKey;
-  interpretation_direction: InterpretationDirection | null;
-  percentage: number | null;
-};
-
-type ReportRecord = {
-  fit_score: number | null;
-  id: string;
-  interview_questions_json: unknown;
-  overall_score: number | null;
-  recommendation: string | null;
-  report_text: string | null;
-  risks_json: unknown;
-  strengths_json: unknown;
 };
 
 type EmployeeAnswerOption = {
@@ -172,6 +148,7 @@ type EmployeeAnswerRecord = {
 type EmployeeTestResultRecord = {
   id: string;
   level: string | null;
+  max_score: number | null;
   percentage: number | null;
   raw_score: number | null;
   requires_review: boolean;
@@ -185,6 +162,8 @@ type SessionRecord = {
   employee_assessment_answers?: EmployeeAnswerRecord[] | null;
   id: string;
   percentage: number | null;
+  package_is_required: boolean | null;
+  package_order_index: number | null;
   package_passing_score: number | null;
   score: number | null;
   started_at: string | null;
@@ -217,12 +196,6 @@ type EmployeeIntegrityEventRecord = {
   session_id: string;
 };
 
-type ReportSummaryRecord = SummaryRecord & {
-  is_below_minimum: boolean;
-  max_score: number | null;
-  score: number | null;
-};
-
 type ReportParticipantRecord = ParticipantRecord & {
   employee_assessments: Relation<{
     id: string;
@@ -235,7 +208,6 @@ export type EmployeeAssessmentListItem = {
   completedCount: number;
   id: string;
   invitedCount: number;
-  averageFitScore: number | null;
   status: EmployeeAssessmentStatus;
   title: string;
   updatedAt: string;
@@ -247,16 +219,9 @@ export type EmployeeAssessmentDetails = {
   createdAt: string;
   description: string | null;
   id: string;
-  passingScore: number | null;
   status: EmployeeAssessmentStatus;
   title: string;
   updatedAt: string;
-};
-
-export type EmployeeAssessmentCompetencyRequirement = {
-  competencyKey: CompetencyKey;
-  isRequired: boolean;
-  minimumScore: number | null;
 };
 
 export type EmployeeAssessmentParticipant = {
@@ -271,7 +236,6 @@ export type EmployeeAssessmentParticipant = {
     phone: string | null;
     roleTitle: string | null;
   };
-  fitScore: number | null;
   id: string;
   latestInvitation: {
     createdAt: string;
@@ -282,10 +246,7 @@ export type EmployeeAssessmentParticipant = {
     status: InvitationStatus;
     token: string;
   } | null;
-  overallScore: number | null;
-  recommendation: string | null;
   requiresReview: boolean;
-  riskLevel: RiskLevel | null;
   status: EmployeeParticipantStatus;
 };
 
@@ -294,25 +255,23 @@ export type EmployeeAssessmentPageData = {
   assessment: EmployeeAssessmentDetails;
   packages: Awaited<ReturnType<typeof listAccessibleAssessmentPackages>>;
   participants: EmployeeAssessmentParticipant[];
-  requirements: EmployeeAssessmentCompetencyRequirement[];
 };
 
-export type EmployeeComparisonParticipant = Omit<EmployeeAssessmentParticipant, "latestInvitation"> & {
-  dimensions: Record<
-    string,
-    {
-      domain: AssessmentDimensionResult["assessmentDomain"];
-      group: AssessmentDimensionResult["reportGroup"];
-      value: number | null;
-    }
-  >;
+export type EmployeeComparisonParticipant = {
+  completedAt: string | null;
+  dimensions: Record<string, number | null>;
+  employee: Omit<EmployeeAssessmentParticipant["employee"], "phone">;
+  id: string;
+  requiresReview: boolean;
+  scores: Record<string, ComparisonTestScore>;
+  status: EmployeeParticipantStatus;
 };
 
 export type EmployeeComparisonData = {
   nextCursor: string | null;
   departments: string[];
   roleTitles: string[];
-  summary: { participantCount: number; completedCount: number; averageFitScore: number | null };
+  summary: { participantCount: number; completedCount: number };
   assessment: {
     id: string;
     status: EmployeeAssessmentStatus;
@@ -326,28 +285,26 @@ export type EmployeeComparisonData = {
     title: string;
   }>;
   participants: EmployeeComparisonParticipant[];
+  tests: ComparisonTestColumn[];
 };
 
-type EmployeeComparisonSessionRecord = {
-  id: string;
-  package_passing_score: number | null;
+type EmployeeComparisonScoreRow = ComparisonTestScoreRecord & {
+  employee_assessment_sessions: { package_passing_score: number | null } | null;
   participant_id: string;
-  test_version_id: string;
 };
 
-type EmployeeComparisonResultRecord = {
+type EmployeeComparisonRow = {
+  completed_at: string | null;
+  department: string | null;
+  email: string;
+  employee_id: string;
+  full_name: string;
   id: string;
-  scoring_result_json: unknown;
-  session_id: string;
-};
-
-type EmployeeLegacyScoreRecord = {
-  competency_key: string;
-  max_score: number | null;
-  participant_id: string;
   percentage: number | null;
-  result_id: string | null;
-  score: number | null;
+  requires_review: boolean;
+  role_title: string | null;
+  scoring_revision: number;
+  status: EmployeeParticipantStatus;
 };
 
 export type EmployeeAssessmentReportData = {
@@ -360,30 +317,8 @@ export type EmployeeAssessmentReportData = {
   groups: AssessmentDimensionGroup[];
   highlights: AssessmentHighlight[];
   participant: Omit<EmployeeAssessmentParticipant, "employee" | "latestInvitation">;
-  report: {
-    fitScore: number | null;
-    interviewQuestions: unknown[];
-    overallScore: number | null;
-    recommendation: string | null;
-    reportText: string | null;
-    risks: unknown[];
-      strengths: unknown[];
-  } | null;
+  tests: ReportTestResult[];
 };
-
-type EmployeeComparisonDimensionRecord = EmployeeMaterializedDimensionRow;
-
-type EmployeeComparisonResolvedDimension = Pick<
-  AssessmentDimensionResult,
-  | "assessmentDomain"
-  | "id"
-  | "key"
-  | "normalizedScore"
-  | "order"
-  | "reportGroup"
-  | "testTitle"
-  | "title"
->;
 
 export type EmployeeAssessmentReportDetailsData = {
   answerCounts: {
@@ -548,7 +483,6 @@ function normalizeAssessment(record: EmployeeAssessmentRecord): EmployeeAssessme
     createdAt: record.created_at,
     description: record.description,
     id: record.id,
-    passingScore: record.passing_score,
     status: record.status,
     title: record.title,
     updatedAt: record.updated_at,
@@ -575,7 +509,6 @@ function normalizeParticipant(record: ParticipantRecord): EmployeeAssessmentPart
       phone: employee.phone,
       roleTitle: employee.role_title,
     },
-    fitScore: record.fit_score,
     id: record.id,
     latestInvitation: invitation
       ? {
@@ -588,16 +521,9 @@ function normalizeParticipant(record: ParticipantRecord): EmployeeAssessmentPart
           token: invitation.token,
         }
       : null,
-    overallScore: record.overall_score,
-    recommendation: record.recommendation,
     requiresReview: record.requires_review,
-    riskLevel: record.risk_level,
     status: record.status,
   };
-}
-
-function jsonArray(value: unknown) {
-  return Array.isArray(value) ? value : [];
 }
 
 async function listEmployeeAssessmentsUninstrumented(companyId: string, params: ListParams) {
@@ -607,13 +533,11 @@ async function listEmployeeAssessmentsUninstrumented(companyId: string, params: 
     .select(EMPLOYEE_ASSESSMENT_LIST_SELECT).eq("company_id", companyId) as unknown as ListReadQuery, { search: "title", status: "status" });
   if (error) throw new Error("Unable to load employee assessments.");
   type Row = { id: string; title: string; status: EmployeeAssessmentStatus; updated_at: string;
-    assessment_package_title: string | null; participant_count: number; completed_count: number;
-    average_fit_score: number | null };
+    assessment_package_title: string | null; participant_count: number; completed_count: number };
   return page.finish((data ?? []) as Row[], (row): EmployeeAssessmentListItem => ({
     id: row.id, title: row.title, status: row.status, updatedAt: row.updated_at,
     assessmentPackageTitle: row.assessment_package_title,
     invitedCount: Number(row.participant_count), completedCount: Number(row.completed_count),
-    averageFitScore: row.average_fit_score === null ? null : Number(row.average_fit_score),
   }));
 }
 
@@ -631,24 +555,19 @@ export async function listEmployeeAssessmentPackages(companyId: string) {
 export async function getEmployeeAssessmentPageData(companyId: string, assessmentId: string, params: ListParams = {}) {
   const supabase = await createClient();
   const page = listPage(["employee-participants", companyId, assessmentId], "created_at", params);
-  const [assessmentResult, requirementsResult, participantsResult, packages] = await Promise.all([
+  const [assessmentResult, participantsResult, packages] = await Promise.all([
     supabase
       .from("employee_assessments")
       .select(
-        "id, title, description, status, assessment_package_id, passing_score, created_at, updated_at, assessment_packages(id, title, is_system)",
+        "id, title, description, status, assessment_package_id, created_at, updated_at, assessment_packages(id, title, is_system)",
       )
       .eq("company_id", companyId)
       .eq("id", assessmentId)
       .maybeSingle(),
-    supabase
-      .from("employee_assessment_competency_weights")
-      .select("competency_key, minimum_score, is_required")
-      .eq("company_id", companyId)
-      .eq("employee_assessment_id", assessmentId),
     page.apply(supabase
       .from("employee_assessment_participants")
       .select(
-        "id, employee_id, status, current_stage, overall_score, fit_score, recommendation, risk_level, requires_review, completed_at, created_at, employees!inner(id, full_name, email, phone, department, role_title), employee_assessment_invitations(id, token, status, expires_at, sent_at, opened_at, created_at)",
+        "id, employee_id, status, current_stage, requires_review, completed_at, created_at, employees!inner(id, full_name, email, phone, department, role_title), employee_assessment_invitations(id, token, status, expires_at, sent_at, opened_at, created_at)",
       )
       .eq("company_id", companyId)
       .eq("employee_assessment_id", assessmentId)
@@ -658,7 +577,7 @@ export async function getEmployeeAssessmentPageData(companyId: string, assessmen
     listAccessibleAssessmentPackages(supabase, companyId),
   ]);
 
-  if (assessmentResult.error || requirementsResult.error || participantsResult.error) {
+  if (assessmentResult.error || participantsResult.error) {
     throw new Error("Unable to load employee assessment details.");
   }
 
@@ -674,39 +593,38 @@ export async function getEmployeeAssessmentPageData(companyId: string, assessmen
     participants: items
       .map(normalizeParticipant)
       .filter((participant): participant is EmployeeAssessmentParticipant => participant !== null),
-    requirements: ((requirementsResult.data ?? []) as RequirementRecord[]).map((requirement) => ({
-      competencyKey: requirement.competency_key,
-      isRequired: requirement.is_required,
-      minimumScore: requirement.minimum_score,
-    })),
   } satisfies EmployeeAssessmentPageData;
 }
 
 async function getEmployeeComparisonDataUninstrumented(companyId: string, assessmentId: string, filters: ComparisonPageFilters, cursor?: string) {
   const supabase = await createClient();
   const page = comparisonPage(companyId, assessmentId, filters, cursor);
-  let query = supabase.from("employee_assessment_participants")
-    .select("id, employee_id, status, current_stage, completed_at, created_at, overall_score, fit_score, recommendation, risk_level, requires_review, scoring_revision, employees!inner(id, full_name, email, phone, department, role_title), employee_assessment_competency_summary(competency_key, percentage, interpretation_direction)")
-    .eq("company_id", companyId).eq("employee_assessment_id", assessmentId);
+  let query = supabase
+    .rpc("employee_comparison_rows", {
+      target_assessment_id: assessmentId,
+      target_test_version_id: comparisonSortVersionId(filters.sort) ?? undefined,
+    })
+    .eq("company_id", companyId);
   if (filters.status) query = query.eq("status", filters.status);
-  if (filters.recommendation) query = query.eq("recommendation", filters.recommendation);
-  if (filters.riskLevel) query = query.eq("risk_level", filters.riskLevel);
-  if (filters.department) query = query.eq("employees.department", filters.department);
-  if (filters.roleTitle) query = query.eq("employees.role_title", filters.roleTitle);
+  if (filters.department) query = query.eq("department", filters.department);
+  if (filters.roleTitle) query = query.eq("role_title", filters.roleTitle);
   if (page.predicate) query = query.or(page.predicate);
-  const [assessmentResult, participantsResult, summaryResult, filterResult] = await Promise.all([
+  const [assessmentResult, rowsResult, summaryResult, filterResult, testsResult] = await Promise.all([
     supabase.from("employee_assessments").select("id, title, status")
       .eq("company_id", companyId).eq("id", assessmentId).maybeSingle(),
-    query.order("fit_score", { ascending: page.ascending, nullsFirst: false })
+    query.order(page.column, { ascending: page.ascending, nullsFirst: false })
       .order("id", { ascending: true }).limit(COMPARISON_PAGE_SIZE + 1),
     supabase.from("employee_assessment_list")
-      .select("participant_count, completed_count, average_fit_score")
+      .select("participant_count, completed_count")
       .eq("company_id", companyId).eq("id", assessmentId).maybeSingle(),
     supabase.from("employee_comparison_filters").select("departments, role_titles")
       .eq("company_id", companyId).eq("id", assessmentId).maybeSingle(),
+    supabase.from("employee_comparison_tests")
+      .select("test_version_id, title, version_number, result_shape, order_index")
+      .eq("company_id", companyId).eq("employee_assessment_id", assessmentId),
   ]);
 
-  if (assessmentResult.error || participantsResult.error || summaryResult.error || filterResult.error) {
+  if (assessmentResult.error || rowsResult.error || summaryResult.error || filterResult.error || testsResult.error) {
     throw new Error("Unable to load employee comparison.");
   }
 
@@ -714,204 +632,55 @@ async function getEmployeeComparisonDataUninstrumented(companyId: string, assess
     return null;
   }
 
-  const resultPage = page.finish((participantsResult.data ?? []) as ParticipantRecord[]);
-  const rawParticipants = resultPage.items;
-  const participantIds = rawParticipants.map((participant) => participant.id);
-  const materializedResult = participantIds.length === 0
-    ? { data: [] as EmployeeComparisonDimensionRecord[], error: null }
-    : await supabase
-        .from("employee_assessment_dimension_scores")
-        .select("participant_id, session_id, test_version_id, dimension_id, dimension_key, group_key, title, percentage, interpretation_direction, assessment_domain, source_type, display_order, scoring_revision")
-        .eq("company_id", companyId)
-        .eq("employee_assessment_id", assessmentId)
-        .in("participant_id", participantIds);
-  if (materializedResult.error) {
-    throw new Error("Unable to load employee comparison dimensions.");
-  }
-  const materializedByParticipant = new Map<string, EmployeeComparisonDimensionRecord[]>();
-  for (const row of (materializedResult.data ?? []) as EmployeeComparisonDimensionRecord[]) {
-    const rows = materializedByParticipant.get(row.participant_id) ?? [];
-    rows.push(row);
-    materializedByParticipant.set(row.participant_id, rows);
-  }
-  const missingParticipantIds = rawParticipants
-    .filter((participant) =>
-      participant.scoring_revision > 0 &&
-      !(materializedByParticipant.get(participant.id) ?? []).some(
-        (row) => row.scoring_revision === participant.scoring_revision,
-      ),
-    )
-    .map((participant) => participant.id);
-  const sessionsResult =
-    missingParticipantIds.length === 0
-      ? { data: [] as EmployeeComparisonSessionRecord[], error: null }
-      : await supabase
-          .from("employee_assessment_sessions")
-          .select("id, participant_id, test_version_id, package_passing_score")
-          .in("participant_id", missingParticipantIds);
-  if (sessionsResult.error) {
-    throw new Error("Unable to load employee comparison dimensions.");
-  }
-
-  const sessions = (sessionsResult.data ?? []) as EmployeeComparisonSessionRecord[];
-  const sessionIds = sessions.map((session) => session.id);
-  const versionIds = Array.from(new Set(sessions.map((session) => session.test_version_id)));
-  const [resultsResult, versionsResult, competencyScoresResult] = await Promise.all([
-    sessionIds.length === 0
-      ? { data: [] as EmployeeComparisonResultRecord[], error: null }
-      : supabase
+  const resultPage = page.finish((rowsResult.data ?? []) as EmployeeComparisonRow[]);
+  const participantIds = resultPage.items.map((participant) => participant.id);
+  const [dimensionsResult, scoresResult] = participantIds.length === 0
+    ? [
+        { data: [] as EmployeeMaterializedDimensionRow[], error: null },
+        { data: [] as EmployeeComparisonScoreRow[], error: null },
+      ]
+    : await Promise.all([
+        supabase
+          .from("employee_assessment_dimension_scores")
+          .select("participant_id, session_id, test_version_id, dimension_id, dimension_key, group_key, title, percentage, interpretation_direction, assessment_domain, source_type, display_order, scoring_revision")
+          .eq("company_id", companyId)
+          .eq("employee_assessment_id", assessmentId)
+          .in("participant_id", participantIds),
+        supabase
           .from("employee_assessment_test_results")
-          .select("id, session_id, scoring_result_json")
-          .in("session_id", sessionIds),
-    versionIds.length === 0
-      ? { data: [] as ReportTestVersionRecord[], error: null }
-      : supabase
-          .from("test_versions")
-          .select(
-            "id, title, test_template_id, scoring_schema_version, assessment_domain, result_shape, scoring_config_json",
-          )
-          .in("id", versionIds),
-    missingParticipantIds.length === 0
-      ? { data: [] as EmployeeLegacyScoreRecord[], error: null }
-      : supabase
-          .from("employee_assessment_competency_scores")
-          .select("result_id, participant_id, competency_key, score, max_score, percentage")
-          .in("participant_id", missingParticipantIds),
-  ]);
-  if (resultsResult.error || versionsResult.error || competencyScoresResult.error) {
-    throw new Error("Unable to load employee comparison dimensions.");
+          .select("participant_id, test_version_id, percentage, requires_review, employee_assessment_sessions(package_passing_score)")
+          .in("participant_id", participantIds),
+      ]);
+  if (dimensionsResult.error || scoresResult.error) {
+    throw new Error("Unable to load employee comparison results.");
   }
 
-  const resultBySession = new Map(
-    ((resultsResult.data ?? []) as EmployeeComparisonResultRecord[]).map((result) => [
-      result.session_id,
-      result.scoring_result_json,
-    ]),
+  const revisionByParticipant = new Map(
+    resultPage.items.map((participant) => [participant.id, participant.scoring_revision]),
   );
-  const resultById = new Map(
-    ((resultsResult.data ?? []) as EmployeeComparisonResultRecord[]).map((result) => [
-      result.id,
-      result,
-    ]),
-  );
-  const sessionById = new Map(sessions.map((session) => [session.id, session]));
-  const legacyScores = (competencyScoresResult.data ?? []) as EmployeeLegacyScoreRecord[];
-  const versionById = new Map(
-    ((versionsResult.data ?? []) as ReportTestVersionRecord[]).map((version) => [version.id, version]),
-  );
-  const sessionsByParticipant = new Map<string, EmployeeComparisonSessionRecord[]>();
-  for (const session of sessions) {
-    const participantSessions = sessionsByParticipant.get(session.participant_id) ?? [];
-    participantSessions.push(session);
-    sessionsByParticipant.set(session.participant_id, participantSessions);
-  }
   const dimensionMetadata = new Map<string, EmployeeComparisonData["dimensions"][number]>();
-
-  const participants = rawParticipants
-    .map((record) => {
-      const participant = normalizeParticipant(record);
-      if (!participant) {
-        return null;
-      }
-
-      const participantLinkedLegacy: LegacyDimensionInput[] = [];
-      const participantUnlinkedLegacy: LegacyDimensionInput[] = [];
-      for (const score of legacyScores.filter((candidate) => candidate.participant_id === record.id)) {
-          const result = score.result_id ? resultById.get(score.result_id) : null;
-          const session = result ? sessionById.get(result.session_id) : null;
-          const version = session ? versionById.get(session.test_version_id) : null;
-          const row: LegacyDimensionInput = {
-            isBelowMinimum: false,
-            key: score.competency_key,
-            maxScore: score.max_score,
-            minimumScore: null,
-            percentage: score.percentage,
-            score: score.score,
-            sessionId: result && session ? session.id : null,
-            testTitle: result && session ? version?.title ?? null : null,
-            testVersionId: result && session ? session.test_version_id : null,
-          };
-          if (result && session) participantLinkedLegacy.push(row);
-          else participantUnlinkedLegacy.push(row);
-      }
-      const participantSummary = (record.employee_assessment_competency_summary ?? []).map((summary) => ({
-        interpretationDirection: summary.interpretation_direction,
-        isBelowMinimum: false,
-        key: summary.competency_key,
-        minimumScore: null,
-        percentage: summary.percentage,
-      }));
-      const storedDimensions = (materializedByParticipant.get(record.id) ?? [])
-        .filter((row) => row.scoring_revision === record.scoring_revision);
-      const dimensions: EmployeeComparisonResolvedDimension[] = storedDimensions.length > 0
-        ? storedDimensions.map((row) => {
-            const value = materializedEmployeeDimensionValue(row);
-            return {
-              assessmentDomain: value.domain,
-              id: row.dimension_id,
-              key: row.dimension_key,
-              normalizedScore: value.value,
-              order: row.display_order,
-              reportGroup: value.group,
-              testTitle: null,
-              title: row.title,
-            };
-          })
-        : collectAssessmentDimensions({
-            legacy: mergeLegacyPresentationInputs({
-              linkedRows: participantLinkedLegacy,
-              summaryRows: participantSummary,
-              unlinkedRows: participantUnlinkedLegacy,
-            }),
-            sessions: (sessionsByParticipant.get(record.id) ?? []).map((session) => {
-              const version = versionById.get(session.test_version_id);
-              return {
-                definition: extractScoringDefinitionMetadata(version?.scoring_config_json),
-                passingScore: session.package_passing_score,
-                scoringResult: resultBySession.get(session.id),
-                sessionId: session.id,
-                testTitle: version?.title ?? null,
-                testVersionId: session.test_version_id,
-              };
-            }),
-          });
-      for (const dimension of dimensions) {
-        dimensionMetadata.set(dimension.id, {
-          group: dimension.reportGroup,
-          id: dimension.id,
-          key: dimension.key,
-          order: dimension.order,
-          title: dimension.testTitle
-            ? `${dimension.testTitle}: ${dimension.title}`
-            : dimension.title,
-        });
-      }
-
-      return {
-        completedAt: participant.completedAt,
-        createdAt: participant.createdAt,
-        currentStage: participant.currentStage,
-        dimensions: Object.fromEntries(
-          dimensions.map((dimension) => [
-            dimension.id,
-            {
-              domain: dimension.assessmentDomain,
-              group: dimension.reportGroup,
-              value: dimension.normalizedScore,
-            },
-          ]),
-        ),
-        employee: participant.employee,
-        fitScore: participant.fitScore,
-        id: participant.id,
-        overallScore: participant.overallScore,
-        recommendation: participant.recommendation,
-        requiresReview: participant.requiresReview,
-        riskLevel: participant.riskLevel,
-        status: participant.status,
-      } satisfies EmployeeComparisonParticipant;
-    })
-    .filter((participant): participant is EmployeeComparisonParticipant => participant !== null);
+  const dimensionsByParticipant = new Map<string, Record<string, number | null>>();
+  for (const row of (dimensionsResult.data ?? []) as EmployeeMaterializedDimensionRow[]) {
+    if (row.scoring_revision !== revisionByParticipant.get(row.participant_id)) continue;
+    const { group, value } = materializedEmployeeDimensionValue(row);
+    dimensionMetadata.set(row.dimension_id, {
+      group,
+      id: row.dimension_id,
+      key: row.dimension_key,
+      order: row.display_order,
+      title: row.title,
+    });
+    const values = dimensionsByParticipant.get(row.participant_id) ?? {};
+    values[row.dimension_id] = value;
+    dimensionsByParticipant.set(row.participant_id, values);
+  }
+  const scoresByParticipant = groupComparisonScores(
+    (scoresResult.data ?? []).map((row) => ({
+      ...row,
+      minimum: row.employee_assessment_sessions?.package_passing_score ?? null,
+      parentId: row.participant_id,
+    })),
+  );
 
   return {
     assessment: assessmentResult.data as {
@@ -925,15 +694,29 @@ async function getEmployeeComparisonDataUninstrumented(companyId: string, assess
         left.title.localeCompare(right.title, "ru") ||
         left.id.localeCompare(right.id),
     ),
-    participants,
+    participants: resultPage.items.map((row) => ({
+      completedAt: row.completed_at,
+      dimensions: dimensionsByParticipant.get(row.id) ?? {},
+      employee: {
+        department: row.department,
+        email: row.email,
+        fullName: row.full_name,
+        id: row.employee_id,
+        roleTitle: row.role_title,
+      },
+      id: row.id,
+      requiresReview: row.requires_review,
+      scores: scoresByParticipant.get(row.id) ?? {},
+      status: row.status,
+    })),
     nextCursor: resultPage.nextCursor,
     departments: (filterResult.data?.departments ?? []) as string[],
     roleTitles: (filterResult.data?.role_titles ?? []) as string[],
     summary: {
       participantCount: Number(summaryResult.data?.participant_count ?? 0),
       completedCount: Number(summaryResult.data?.completed_count ?? 0),
-      averageFitScore: summaryResult.data?.average_fit_score == null ? null : Number(summaryResult.data.average_fit_score),
     },
+    tests: comparisonTestColumns((testsResult.data ?? []) as ComparisonTestRecord[]),
   } satisfies EmployeeComparisonData;
 }
 
@@ -945,38 +728,24 @@ export function getEmployeeComparisonData(companyId: string, assessmentId: strin
 
 async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, participantId: string) {
   const supabase = await createClient();
-  const [participantResult, reportResult, summaryResult, sessionsResult] =
-    await Promise.all([
+  const [participantResult, sessionsResult] = await Promise.all([
     supabase
       .from("employee_assessment_participants")
       .select(
-        "id, employee_id, status, current_stage, completed_at, created_at, overall_score, fit_score, recommendation, risk_level, requires_review, employees(id, full_name, email, phone, department, role_title), employee_assessments(id, title)",
+        "id, employee_id, status, current_stage, completed_at, created_at, requires_review, employees(id, full_name, email, phone, department, role_title), employee_assessments(id, title)",
       )
       .eq("company_id", companyId)
       .eq("id", participantId)
       .maybeSingle(),
     supabase
-      .from("employee_assessment_reports")
-      .select(
-        "id, overall_score, fit_score, recommendation, strengths_json, risks_json, suggested_roles_json, interview_questions_json, report_text",
-      )
-      .eq("participant_id", participantId)
-      .maybeSingle(),
-    supabase
-      .from("employee_assessment_competency_summary")
-      .select("competency_key, score, max_score, percentage, is_below_minimum, interpretation_direction")
-      .eq("participant_id", participantId),
-    supabase
       .from("employee_assessment_sessions")
-      .select("id, test_version_id, status, started_at, completed_at, score, percentage, package_passing_score")
+      .select("id, test_version_id, status, started_at, completed_at, score, percentage, package_order_index, package_is_required, package_passing_score")
       .eq("participant_id", participantId)
       .order("created_at"),
-    ]);
+  ]);
   const { data, error } = participantResult;
   const requiredFailure = [
     { error, query: "participant" },
-    { error: reportResult.error, query: "report" },
-    { error: summaryResult.error, query: "summary" },
     { error: sessionsResult.error, query: "sessions" },
   ].find((entry) => entry.error);
 
@@ -1006,39 +775,25 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
   if (!participant) {
     return null;
   }
-  const report = reportResult.data as ReportRecord | null;
   const rawSessions = (sessionsResult.data ?? []) as SessionRecord[];
   const sessionIds = rawSessions.map((session) => session.id);
-  const [testResultsResult, competencyScoresResult] =
+  const testResultsResult =
     sessionIds.length === 0
-      ? [
-          { data: [] as EmployeeTestResultRecord[], error: null },
-          { data: [] as EmployeeLegacyScoreRecord[], error: null },
-        ]
-      : await Promise.all([
-          supabase
-            .from("employee_assessment_test_results")
-            .select(
-              "id, session_id, percentage, raw_score, level, requires_review, scoring_result_json",
-            )
-            .in("session_id", sessionIds),
-          supabase
-            .from("employee_assessment_competency_scores")
-            .select("result_id, participant_id, competency_key, score, max_score, percentage")
-            .eq("participant_id", participantId),
-        ]);
-  const detailFailure = [
-    { error: testResultsResult.error, query: "test-results" },
-    { error: competencyScoresResult.error, query: "competency-scores" },
-  ].find((entry) => entry.error);
+      ? { data: [] as EmployeeTestResultRecord[], error: null }
+      : await supabase
+          .from("employee_assessment_test_results")
+          .select(
+            "id, session_id, percentage, raw_score, max_score, level, requires_review, scoring_result_json",
+          )
+          .in("session_id", sessionIds);
 
-  if (detailFailure?.error) {
+  if (testResultsResult.error) {
     console.error("Employee assessment report detail query failed", {
-      code: detailFailure.error.code,
-      details: detailFailure.error.details,
-      hint: detailFailure.error.hint,
-      message: detailFailure.error.message,
-      query: detailFailure.query,
+      code: testResultsResult.error.code,
+      details: testResultsResult.error.details,
+      hint: testResultsResult.error.hint,
+      message: testResultsResult.error.message,
+      query: "test-results",
     });
     throw new Error("Unable to load employee assessment report details.");
   }
@@ -1092,81 +847,8 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
       related(version.test_templates)?.title ?? version.title,
     ]),
   );
-  const weightsResult = await supabase
-    .from("employee_assessment_competency_weights")
-    .select("competency_key, minimum_score")
-    .eq("employee_assessment_id", assessment.id);
-  if (weightsResult.error) {
-    console.error("Employee assessment report thresholds query failed", {
-      code: weightsResult.error.code,
-      details: weightsResult.error.details,
-      hint: weightsResult.error.hint,
-      message: weightsResult.error.message,
-    });
-    throw new Error("Unable to load employee assessment report thresholds.");
-  }
-  const minimumScoreByCompetency = new Map(
-    ((weightsResult.data ?? []) as Array<{ competency_key: CompetencyKey; minimum_score: number | null }>).map(
-      (weight) => [weight.competency_key, weight.minimum_score],
-    ),
-  );
   const versionById = new Map(versions.map((version) => [version.id, version]));
-  const resultsById = new Map(
-    ((testResultsResult.data ?? []) as EmployeeTestResultRecord[]).map((result) => [
-      result.id,
-      result,
-    ]),
-  );
-  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
-  const linkedLegacy: LegacyDimensionInput[] = [];
-  const unlinkedLegacy: LegacyDimensionInput[] = [];
-  for (const score of (competencyScoresResult.data ?? []) as EmployeeLegacyScoreRecord[]) {
-      const result = score.result_id ? resultsById.get(score.result_id) : null;
-      const session = result ? sessionsById.get(result.session_id) : null;
-      const row: LegacyDimensionInput = {
-        isBelowMinimum: false,
-        key: score.competency_key,
-        maxScore: score.max_score,
-        minimumScore: minimumScoreByCompetency.get(score.competency_key as CompetencyKey) ?? null,
-        percentage: score.percentage,
-        score: score.score,
-        sessionId: result && session ? session.id : null,
-        testTitle: result && session ? testTitlesByVersionId.get(session.test_version_id) ?? null : null,
-        testVersionId: result && session ? session.test_version_id : null,
-      };
-      if (result && session) linkedLegacy.push(row);
-      else unlinkedLegacy.push(row);
-  }
-  for (const session of sessions) {
-    const result = session.employee_assessment_test_results?.[0];
-    const version = versionById.get(session.test_version_id);
-    const template = version ? related(version.test_templates) : null;
-    if (!result || !version) continue;
-    const fallback = buildLegacyLearningFallback({
-      category: template?.category,
-      existingRows: linkedLegacy,
-      minimumScore: minimumScoreByCompetency.get("learning_ability") ?? null,
-      percentage: result.percentage ?? session.percentage,
-      score: result.raw_score ?? session.score,
-      sessionId: session.id,
-      testTitle: template?.title ?? version.title,
-      testVersionId: session.test_version_id,
-    });
-    if (fallback) linkedLegacy.push(fallback);
-  }
-  const legacySummary = ((summaryResult.data ?? []) as ReportSummaryRecord[]).map(
-    (summary) => ({
-      interpretationDirection: summary.interpretation_direction,
-      isBelowMinimum: summary.is_below_minimum,
-      key: summary.competency_key,
-      maxScore: summary.max_score,
-      minimumScore: minimumScoreByCompetency.get(summary.competency_key) ?? null,
-      percentage: summary.percentage,
-      score: summary.score,
-    }),
-  );
   const dimensions = collectAssessmentDimensions({
-    legacy: mergeLegacyPresentationInputs({ linkedRows: linkedLegacy, summaryRows: legacySummary, unlinkedRows: unlinkedLegacy }),
     sessions: sessions.map((session) => {
       const version = versionById.get(session.test_version_id);
       return {
@@ -1192,25 +874,33 @@ async function getEmployeeAssessmentReportDataUninstrumented(companyId: string, 
       completedAt: participant.completedAt,
       createdAt: participant.createdAt,
       currentStage: participant.currentStage,
-      fitScore: participant.fitScore,
       id: participant.id,
-      overallScore: participant.overallScore,
-      recommendation: participant.recommendation,
       requiresReview: participant.requiresReview,
-      riskLevel: participant.riskLevel,
       status: participant.status,
     },
-    report: report
-      ? {
-          fitScore: report.fit_score,
-          interviewQuestions: jsonArray(report.interview_questions_json),
-          overallScore: report.overall_score,
-          recommendation: report.recommendation,
-          reportText: report.report_text,
-          risks: jsonArray(report.risks_json),
-          strengths: jsonArray(report.strengths_json),
-        }
-      : null,
+    tests: buildReportTestResults(
+      sessions.map((session) => {
+        const result = session.employee_assessment_test_results[0] ?? null;
+        return {
+          completedAt: session.completed_at,
+          isRequired: session.package_is_required,
+          minimum: session.package_passing_score,
+          order: session.package_order_index,
+          result: result
+            ? {
+                maxScore: result.max_score,
+                percentage: result.percentage,
+                rawScore: result.raw_score,
+                requiresReview: result.requires_review,
+              }
+            : null,
+          resultShape: versionById.get(session.test_version_id)?.result_shape ?? null,
+          sessionId: session.id,
+          status: session.status,
+          title: testTitlesByVersionId.get(session.test_version_id) ?? "Тест",
+        };
+      }),
+    ),
   } satisfies EmployeeAssessmentReportData;
 }
 

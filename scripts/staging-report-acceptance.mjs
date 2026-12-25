@@ -209,22 +209,22 @@ export async function runStagingReportAcceptance(
       {
         name: "candidate-first-page",
         path: `/dashboard/applications/${candidateId}/report`,
-        markers: ["Overall score", "Ответы кандидата"],
+        markers: ["Результаты тестов", "Ответы кандидата"],
       },
       {
         name: "candidate-second-page",
         path: `/dashboard/applications/${candidateId}/report?answersPage=2&eventsPage=2`,
-        markers: ["Overall score", "answersPage", "eventsPage"],
+        markers: ["Результаты тестов", "answersPage", "eventsPage"],
       },
       {
         name: "employee-first-page",
         path: `/dashboard/employee-assessments/participants/${employeeId}/report`,
-        markers: ["Overall score", "Результаты и ответы сотрудника"],
+        markers: ["Результаты тестов", "Результаты и ответы сотрудника"],
       },
       {
         name: "employee-second-page",
         path: `/dashboard/employee-assessments/participants/${employeeId}/report?answersPage=2&eventsPage=2`,
-        markers: ["Overall score", "answersPage", "eventsPage"],
+        markers: ["Результаты тестов", "answersPage", "eventsPage"],
       },
     ];
     for (const target of targets) {

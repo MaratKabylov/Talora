@@ -30,7 +30,7 @@ function mockProject(allowAnon = false) {
       assert.ok(!headers.get("Accept")?.includes("analyze"));
       return json({ code: "PGRST107", message: "PRIVATE_ERROR_SENTINEL" }, 406);
     }
-    if (url.pathname.includes("/rpc/") || (!allowAnon && headers.get("apikey") === "fixture-anon")) {
+    if (url.pathname.includes("/rpc/list_company_") || (!allowAnon && headers.get("apikey") === "fixture-anon")) {
       return json({ code: "42501", message: "PRIVATE_ERROR_SENTINEL" }, 403);
     }
     return json([]);
@@ -43,10 +43,10 @@ const env = { NEXT_PUBLIC_SUPABASE_URL: "https://fixture.supabase.test", SUPABAS
 test("remote smoke is GET/LIMIT 0 only, verifies grants, and excludes secrets/raw errors", async () => {
   const { transport, calls } = mockProject();
   const report = await runRemoteCheck(env, transport);
-  assert.equal(report.checks.length, 25);
+  assert.equal(report.checks.length, 32);
   assert.ok(report.checks.every(check => check.passed));
   assert.equal(report.explain.available, false); assert.equal(report.explain.code, "PGRST107");
-  assert.equal(calls.length, 19);
+  assert.equal(calls.length, 24);
   const serialized = JSON.stringify(report);
   for (const secret of ["fixture-service", "fixture-anon", "fixture.supabase.test", "PRIVATE_ERROR_SENTINEL"]) {
     assert.ok(!serialized.includes(secret));
@@ -57,6 +57,6 @@ test("remote smoke flags an unexpectedly readable anon view", async () => {
   const { transport } = mockProject(true);
   const report = await runRemoteCheck(env, transport);
   const failures = report.checks.filter(check => !check.passed);
-  assert.equal(failures.length, 5);
+  assert.equal(failures.length, 7);
   assert.ok(failures.every(check => check.name.endsWith(":anon:select")));
 });

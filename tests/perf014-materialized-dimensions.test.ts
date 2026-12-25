@@ -87,12 +87,12 @@ test("PERF-014 schema is tenant-scoped, revisioned and written inside the persis
   assert.match(migration, /session\.test_version_id = \(entry ->> 'test_version_id'\)::uuid/);
 });
 
-test("employee comparison prefers materialized rows and bounds legacy fallback to missing participants", () => {
+test("employee comparison reads only current materialized rows of the page", () => {
   assert.match(comparison, /from\("employee_assessment_dimension_scores"\)/);
   assert.match(comparison, /\.eq\("company_id", companyId\)/);
   assert.match(comparison, /\.eq\("employee_assessment_id", assessmentId\)/);
-  assert.match(comparison, /const missingParticipantIds/);
-  assert.match(comparison, /\.in\("participant_id", missingParticipantIds\)/);
+  assert.match(comparison, /\.in\("participant_id", participantIds\)/);
+  assert.match(comparison, /row\.scoring_revision !== revisionByParticipant/);
 });
 
 test("PERF-014 migration replaces dimensions atomically and rejects foreign sessions", async () => {

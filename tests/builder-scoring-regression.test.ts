@@ -19,7 +19,6 @@ const packageTest: ScoringPackageTestRecord = {
   is_required: true,
   passing_score: 65,
   test_version_id: "version-1",
-  weight: 1,
 };
 
 function session(resultShape: "score" | "profile" | "hybrid") {

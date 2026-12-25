@@ -34,16 +34,11 @@ type ApplicationRecord = {
   candidate_id: string;
   candidates: Relation<CandidateRecord>;
   created_at: string;
-  composite_score: number | null;
   current_stage: string | null;
-  fit_score: number | null;
   id: string;
   invitations?: InvitationRecord[] | null;
   jobs: Relation<JobRecord>;
-  overall_score: number | null;
-  recommendation: string | null;
   requires_review: boolean;
-  risk_level: string | null;
   status: ApplicationStatus;
 };
 
@@ -57,9 +52,7 @@ export type CandidateApplication = {
     source: string | null;
   };
   createdAt: string;
-  compositeScore: number | null;
   currentStage: string | null;
-  fitScore: number | null;
   id: string;
   job: {
     id: string;
@@ -74,10 +67,7 @@ export type CandidateApplication = {
     status: InvitationStatus;
     token: string;
   } | null;
-  overallScore: number | null;
-  recommendation: string | null;
   requiresReview: boolean;
-  riskLevel: string | null;
   status: ApplicationStatus;
 };
 
@@ -100,9 +90,7 @@ function normalizeApplication(record: ApplicationRecord): CandidateApplication {
       source: candidate?.source ?? null,
     },
     createdAt: record.created_at,
-    compositeScore: record.composite_score,
     currentStage: record.current_stage,
-    fitScore: record.fit_score,
     id: record.id,
     job: job ? { id: job.id, title: job.title } : null,
     latestInvitation: invitation
@@ -116,10 +104,7 @@ function normalizeApplication(record: ApplicationRecord): CandidateApplication {
           token: invitation.token,
         }
       : null,
-    overallScore: record.overall_score,
-    recommendation: record.recommendation,
     requiresReview: record.requires_review,
-    riskLevel: record.risk_level,
     status: record.status,
   };
 }
@@ -130,7 +115,7 @@ async function queryApplicationsUninstrumented(companyId: string, jobId: string 
   let query = supabase
     .from("candidate_applications")
     .select(
-      `id, candidate_id, status, current_stage, overall_score, fit_score, composite_score, recommendation, risk_level, requires_review, created_at, ${page.filters.q ? "candidates!inner" : "candidates"}(id, full_name, email, phone, city, source), jobs(id, title), invitations(id, token, status, expires_at, sent_at, opened_at, created_at)`,
+      `id, candidate_id, status, current_stage, requires_review, created_at, ${page.filters.q ? "candidates!inner" : "candidates"}(id, full_name, email, phone, city, source), jobs(id, title), invitations(id, token, status, expires_at, sent_at, opened_at, created_at)`,
     )
     .eq("company_id", companyId)
     .order("created_at", { referencedTable: "invitations", ascending: false })

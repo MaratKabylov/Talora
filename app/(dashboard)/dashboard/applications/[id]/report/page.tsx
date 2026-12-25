@@ -7,6 +7,7 @@ import { CancelCandidateAssessmentForm } from "@/components/candidates/cancel-ca
 import { FeedbackMessage } from "@/components/feedback-message";
 import { AssessmentDimensionsReport } from "@/components/reports/assessment-dimensions-report";
 import { ReportAnswerPagesNote, ReportDetailsPagination } from "@/components/reports/report-details-pagination";
+import { TestResultsReport, TestSummaryCards } from "@/components/reports/test-results-report";
 import { ScoringResultDetails } from "@/components/scoring-result-details";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,8 +16,6 @@ import {
   APPLICATION_STATUS_LABELS,
   canCancelCandidateAssessment,
   canManageCandidates,
-  RECOMMENDATION_LABELS,
-  RISK_LEVEL_LABELS,
 } from "@/lib/candidates/constants";
 import {
   getCandidateReportData,
@@ -45,10 +44,6 @@ const TEST_SESSION_STATUS_LABELS = {
 
 function score(value: number | null) {
   return value === null ? "-" : `${value}%`;
-}
-
-function formatDate(value: string | null) {
-  return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "Не завершено";
 }
 
 function formatDateTime(value: string) {
@@ -140,95 +135,13 @@ export default async function CandidateReportPage({
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
-        <Card>
-          <CardHeader>
-            <CardDescription>Overall score</CardDescription>
-            <CardTitle className="text-3xl">{score(report.overallScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Fit score</CardDescription>
-            <CardTitle className="text-3xl">{score(report.fitScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Motivation Fit</CardDescription>
-            <CardTitle className="text-3xl">{score(report.motivationFit)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Behavior Fit</CardDescription>
-            <CardTitle className="text-3xl">{score(report.behaviorFit)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Composite</CardDescription>
-            <CardTitle className="text-3xl">{score(report.compositeScore)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Рекомендация</CardDescription>
-            <CardTitle>
-              {report.recommendation
-                ? RECOMMENDATION_LABELS[report.recommendation] ?? report.recommendation
-                : "Нет оценки"}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Статус / риски</CardDescription>
-            <CardTitle>{APPLICATION_STATUS_LABELS[report.status]}</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {report.riskLevel ? RISK_LEVEL_LABELS[report.riskLevel] ?? report.riskLevel : "Риски не выявлены"}
-              {" / "}
-              {formatDate(report.completedAt)}
-            </p>
-          </CardHeader>
-        </Card>
-      </div>
+      <TestSummaryCards
+        completedAt={report.completedAt}
+        statusLabel={APPLICATION_STATUS_LABELS[report.status]}
+        tests={report.tests}
+      />
 
-      {report.compositeResult ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Структура Composite Assessment</CardTitle>
-            <CardDescription>
-              Покрытие {score(report.compositeResult.coverage)} / статус {report.compositeResult.status}.
-              Пропущенные источники сохраняются в snapshot и не подменяются нулём.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="bg-muted/50 text-left text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Источник</th>
-                    <th className="px-4 py-3 font-medium">Результат</th>
-                    <th className="px-4 py-3 font-medium">Вес</th>
-                    <th className="px-4 py-3 font-medium">Вклад</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.compositeResult.components.map((component) => (
-                    <tr className="border-t" key={component.source}>
-                      <td className="px-4 py-3 font-medium">{component.source}</td>
-                      <td className="px-4 py-3">{score(component.score)}</td>
-                      <td className="px-4 py-3">{component.weight}</td>
-                      <td className="px-4 py-3">{score(component.contribution)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
+      <TestResultsReport tests={report.tests} />
 
       <Suspense fallback={<ReportDetailsSkeleton title="Контроль прохождения" />}>
         <CandidateIntegrityDetails
@@ -238,76 +151,7 @@ export default async function CandidateReportPage({
         />
       </Suspense>
 
-      {report.reportText ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Общий вывод</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 text-sm text-muted-foreground">{report.reportText}</CardContent>
-        </Card>
-      ) : null}
-
       <AssessmentDimensionsReport groups={report.groups} highlights={report.highlights} />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Сильные стороны</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            {report.strengths.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Выраженные сильные стороны по порогу 75% не выделены.</p>
-            ) : (
-              <ul className="space-y-3 text-sm">
-                {report.strengths.map((strength) => (
-                  <li className="rounded-md bg-muted/50 p-3" key={strength.key}>
-                    <span className="font-medium">{strength.label}</span>: {score(strength.percentage)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Риски</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            {report.risks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Автоматические risk flags не выявлены.</p>
-            ) : (
-              <div className="space-y-3">
-                {report.risks.map((risk) => (
-                  <div className="rounded-md border p-3 text-sm" key={risk.id}>
-                    <p className="font-medium">
-                      {risk.title} / {RISK_LEVEL_LABELS[risk.level] ?? risk.level}
-                    </p>
-                    {risk.description ? (
-                      <p className="mt-1 text-muted-foreground">{risk.description}</p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Вопросы для интервью</CardTitle>
-          <CardDescription>Подсказки сформированы из результатов и областей для уточнения.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <ol className="space-y-3 text-sm">
-            {report.interviewQuestions.map((question, index) => (
-              <li className="rounded-md bg-muted/50 p-3" key={`${index}-${question}`}>
-                {index + 1}. {question}
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
 
       <Suspense fallback={<ReportDetailsSkeleton title="Ответы кандидата" />}>
         <CandidateAnswersDetails
@@ -357,8 +201,8 @@ async function CandidateIntegrityDetails({
           <div>
             <CardTitle>Контроль прохождения</CardTitle>
             <CardDescription className="mt-1">
-              События показываются отдельно и не изменяют overall score или fit score. Сводка
-              рассчитана по текущей странице журнала.
+              События показываются отдельно и не изменяют результаты тестов. Сводка рассчитана
+              по текущей странице журнала.
             </CardDescription>
           </div>
           <span

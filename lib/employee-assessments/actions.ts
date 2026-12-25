@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireCompanyContext } from "@/lib/auth/context";
-import { FIT_COMPETENCIES, type CompetencyKey } from "@/lib/jobs/constants";
 import { isAssessmentPackageAvailable } from "@/lib/jobs/package-access";
 import { createClient } from "@/lib/supabase/server";
 import { nullableArg } from "@/lib/supabase/rpc-args";
@@ -24,22 +23,9 @@ const optionalText = (maximum: number) =>
     z.string().max(maximum, "Значение слишком длинное.").nullable(),
   );
 
-const optionalPercentage = z.preprocess(
-  (value) => {
-    const text = typeof value === "string" ? value.trim().replace(",", ".") : "";
-    return text ? Number(text) : null;
-  },
-  z
-    .number()
-    .min(0, "Значение не может быть меньше 0.")
-    .max(100, "Значение не может быть больше 100.")
-    .nullable(),
-);
-
 const assessmentSchema = z.object({
   assessmentPackageId: z.string().uuid("Выберите пакет оценки."),
   description: optionalText(4000),
-  passingScore: optionalPercentage,
   status: z.enum(EMPLOYEE_ASSESSMENT_STATUS_VALUES),
   title: z
     .string()
@@ -47,16 +33,6 @@ const assessmentSchema = z.object({
     .min(2, "Укажите название оценки сотрудников.")
     .max(180, "Название слишком длинное."),
 });
-
-const requirementSchema = z.object({
-  competencyKey: z.enum(
-    FIT_COMPETENCIES.map((competency) => competency.key) as [CompetencyKey, ...CompetencyKey[]],
-  ),
-  isRequired: z.boolean(),
-  minimumScore: optionalPercentage,
-});
-
-const requirementsSchema = z.array(requirementSchema);
 
 const invitationSchema = z.object({
   department: optionalText(120),
@@ -117,39 +93,13 @@ function parseAssessment(formData: FormData) {
   return assessmentSchema.safeParse({
     assessmentPackageId: formString(formData, "assessmentPackageId"),
     description: formString(formData, "description"),
-    passingScore: formString(formData, "passingScore"),
     status: formString(formData, "status"),
     title: formString(formData, "title"),
   });
 }
 
-function parseRequirements(formData: FormData) {
-  return requirementsSchema.safeParse(
-    FIT_COMPETENCIES.map((competency) => ({
-      competencyKey: competency.key,
-      isRequired: formData.get(`required_${competency.key}`) === "on",
-      minimumScore: formString(formData, `minimum_${competency.key}`),
-    })),
-  );
-}
-
 function assessmentPath(assessmentId: string) {
   return `/dashboard/employee-assessments/${assessmentId}`;
-}
-
-function requirementsToRows(
-  companyId: string,
-  employeeAssessmentId: string,
-  requirements: z.infer<typeof requirementsSchema>,
-) {
-  return requirements.map((requirement) => ({
-    company_id: companyId,
-    competency_key: requirement.competencyKey,
-    employee_assessment_id: employeeAssessmentId,
-    is_required: requirement.isRequired,
-    minimum_score: requirement.minimumScore,
-    weight: 1,
-  }));
 }
 
 function getInvitationErrorMessage(message: string) {
@@ -204,14 +154,9 @@ export async function createEmployeeAssessmentAction(formData: FormData) {
   }
 
   const assessment = parseAssessment(formData);
-  const requirements = parseRequirements(formData);
 
   if (!assessment.success) {
     redirectWithFeedback(path, "error", assessment.error.issues[0].message);
-  }
-
-  if (!requirements.success) {
-    redirectWithFeedback(path, "error", requirements.error.issues[0].message);
   }
 
   const supabase = await createClient();
@@ -232,7 +177,6 @@ export async function createEmployeeAssessmentAction(formData: FormData) {
       company_id: context.activeCompany.id,
       created_by: context.user.id,
       description: assessment.data.description,
-      passing_score: assessment.data.passingScore,
       status: assessment.data.status,
       title: assessment.data.title,
     })
@@ -241,19 +185,6 @@ export async function createEmployeeAssessmentAction(formData: FormData) {
 
   if (assessmentError || !createdAssessment) {
     redirectWithFeedback(path, "error", "Не удалось создать оценку сотрудников.");
-  }
-
-  const { error: requirementsError } = await supabase
-    .from("employee_assessment_competency_weights")
-    .insert(requirementsToRows(context.activeCompany.id, createdAssessment.id, requirements.data));
-
-  if (requirementsError) {
-    await supabase
-      .from("employee_assessments")
-      .delete()
-      .eq("company_id", context.activeCompany.id)
-      .eq("id", createdAssessment.id);
-    redirectWithFeedback(path, "error", "Не удалось сохранить требования к компетенциям.");
   }
 
   revalidatePath("/dashboard/employee-assessments");
@@ -295,7 +226,6 @@ export async function updateEmployeeAssessmentAction(formData: FormData) {
     .update({
       assessment_package_id: assessment.data.assessmentPackageId,
       description: assessment.data.description,
-      passing_score: assessment.data.passingScore,
       status: assessment.data.status,
       title: assessment.data.title,
     })
@@ -311,51 +241,6 @@ export async function updateEmployeeAssessmentAction(formData: FormData) {
   revalidatePath("/dashboard/employee-assessments");
   revalidatePath(path);
   redirectWithFeedback(path, "message", "Параметры оценки обновлены.");
-}
-
-export async function updateEmployeeAssessmentCompetencyRequirementsAction(formData: FormData) {
-  const employeeAssessmentId = z.string().uuid().safeParse(formString(formData, "employeeAssessmentId"));
-
-  if (!employeeAssessmentId.success) {
-    redirect("/dashboard/employee-assessments");
-  }
-
-  const path = assessmentPath(employeeAssessmentId.data);
-  const context = await requireCompanyContext();
-
-  if (!canManageEmployeeAssessments(context.activeCompany.role)) {
-    redirectWithFeedback(path, "error", "У вашей роли нет права изменять требования к компетенциям.");
-  }
-
-  const requirements = parseRequirements(formData);
-  if (!requirements.success) {
-    redirectWithFeedback(path, "error", requirements.error.issues[0].message);
-  }
-
-  const supabase = await createClient();
-  const { data: assessment } = await supabase
-    .from("employee_assessments")
-    .select("id")
-    .eq("company_id", context.activeCompany.id)
-    .eq("id", employeeAssessmentId.data)
-    .maybeSingle();
-
-  if (!assessment) {
-    redirectWithFeedback("/dashboard/employee-assessments", "error", "Оценка сотрудников не найдена.");
-  }
-
-  const { error } = await supabase
-    .from("employee_assessment_competency_weights")
-    .upsert(requirementsToRows(context.activeCompany.id, employeeAssessmentId.data, requirements.data), {
-      onConflict: "employee_assessment_id,competency_key",
-    });
-
-  if (error) {
-    redirectWithFeedback(path, "error", "Не удалось обновить требования к компетенциям.");
-  }
-
-  revalidatePath(path);
-  redirectWithFeedback(path, "message", "Требования к компетенциям обновлены.");
 }
 
 export async function inviteEmployeeToAssessmentAction(formData: FormData) {

@@ -16,8 +16,10 @@ with expected(name, columns) as (values
     'latest_version_id','latest_version_number','latest_version_status','published_version_id',
     'published_version_number','published_version_status','version_count','has_draft']),
   ('assessment_package_list', array['id','company_id','title','is_system','updated_at','test_count','required_count','duration_minutes']),
-  ('employee_assessment_list', array['id','company_id','title','status','updated_at','assessment_package_title','participant_count','completed_count','average_fit_score']),
-  ('job_comparison_summary', array['id','company_id','participant_count','completed_count','shortlisted_count','average_fit_score']),
+  ('employee_assessment_list', array['id','company_id','title','status','updated_at','assessment_package_title','participant_count','completed_count']),
+  ('job_comparison_summary', array['id','company_id','participant_count','completed_count','shortlisted_count']),
+  ('job_comparison_tests', array['company_id','job_id','test_version_id','title','version_number','result_shape','order_index']),
+  ('employee_comparison_tests', array['company_id','employee_assessment_id','test_version_id','title','version_number','result_shape','order_index']),
   ('employee_comparison_filters', array['id','company_id','departments','role_titles'])
 ), checks as (
   select e.name, c.oid, c.relkind, c.reloptions, e.columns,

@@ -72,14 +72,12 @@ export async function runBrowserE2ECoordinator(env, sourcePath, appBaseUrl, port
     if (finalized) return { completed: report.completed, checks: report.checks.length, shutdown: report.shutdown.every(item => item.passed) };
     finalized = true;
     try {
-      const [candidateResponse, applicationResponse, invitationResponse, sessionResponse, resultsResponse, summaryResponse, candidateReportResponse] = await Promise.all([
+      const [candidateResponse, applicationResponse, invitationResponse, sessionResponse, resultsResponse] = await Promise.all([
         service.from("candidates").select("full_name,email,profile_completed_at").eq("id", ids.candidate).single(),
-        service.from("candidate_applications").select("status,current_stage,completed_at,overall_score,fit_score,scoring_revision").eq("id", ids.application).single(),
+        service.from("candidate_applications").select("status,current_stage,completed_at,requires_review,scoring_revision").eq("id", ids.application).single(),
         service.from("invitations").select("status,opened_at,consent_given_at,consent_version").eq("id", ids.invitation).single(),
         service.from("test_sessions").select("id,status,score,max_score,percentage,started_at,completed_at").eq("application_id", ids.application).single(),
         service.from("test_results").select("raw_score,max_score,percentage,scoring_revision").eq("application_id", ids.application),
-        service.from("application_competency_summary").select("competency_key,percentage,weighted_score").eq("application_id", ids.application),
-        service.from("candidate_reports").select("overall_score,fit_score").eq("application_id", ids.application),
       ]);
       const candidate = dataOf(candidateResponse, "verify-candidate");
       const application = dataOf(applicationResponse, "verify-application");
@@ -87,8 +85,6 @@ export async function runBrowserE2ECoordinator(env, sourcePath, appBaseUrl, port
       const session = dataOf(sessionResponse, "verify-session");
       const answers = dataOf(await service.from("candidate_answers").select("selected_option_id,is_correct,time_spent_seconds").eq("session_id", session.id), "verify-answers");
       const results = dataOf(resultsResponse, "verify-results");
-      const summaries = dataOf(summaryResponse, "verify-summary");
-      const candidateReports = dataOf(candidateReportResponse, "verify-report");
 
       check("browser-stage-consent", report.browserStages.includes("consent"));
       check("browser-stage-profile", report.browserStages.includes("profile"));
@@ -97,13 +93,11 @@ export async function runBrowserE2ECoordinator(env, sourcePath, appBaseUrl, port
       check("consent-persisted", invitation.opened_at && invitation.consent_given_at && invitation.consent_version === "mvp_v1");
       check("profile-persisted", candidate.profile_completed_at && candidate.full_name === `${prefix} candidate` && candidate.email === syntheticEmail);
       check("application-completed", application.status === "completed" && application.current_stage === "assessment_completed" && application.completed_at && application.scoring_revision === 1);
-      check("application-scores", asNumber(application.overall_score) === 100 && asNumber(application.fit_score) === 100);
+      check("application-needs-no-review", application.requires_review === false);
       check("invitation-completed", invitation.status === "completed");
       check("session-completed", session.status === "completed" && session.started_at && session.completed_at && asNumber(session.score) === 1 && asNumber(session.max_score) === 1 && asNumber(session.percentage) === 100);
       check("answer-persisted", answers.length === 1 && answers[0].selected_option_id === options[0] && answers[0].is_correct === true);
       check("result-persisted", results.length === 1 && asNumber(results[0].raw_score) === 1 && asNumber(results[0].percentage) === 100 && results[0].scoring_revision === 1);
-      check("competency-summary-persisted", summaries.length === 1 && summaries[0].competency_key === "communication" && asNumber(summaries[0].percentage) === 100 && asNumber(summaries[0].weighted_score) === 100);
-      check("candidate-report-persisted", candidateReports.length === 1 && asNumber(candidateReports[0].overall_score) === 100 && asNumber(candidateReports[0].fit_score) === 100);
       report.completed = true;
     } catch (error) {
       report.failure = safeMessage(error);
@@ -129,9 +123,8 @@ export async function runBrowserE2ECoordinator(env, sourcePath, appBaseUrl, port
       order_index: index, is_correct: index === 0, points: index === 0 ? 1 : 0 })));
     dataOf(await service.from("test_versions").update({ status: "published" }).eq("id", ids.version).eq("status", "draft"), "publish-fixture");
     await insert("assessment_packages", { id: ids.package, company_id: company, title: `${prefix} package` });
-    await insert("assessment_package_tests", { package_id: ids.package, test_version_id: ids.version, order_index: 0, weight: 1, is_required: true });
+    await insert("assessment_package_tests", { package_id: ids.package, test_version_id: ids.version, order_index: 0, is_required: true });
     await insert("jobs", { id: ids.job, company_id: company, title: `${prefix} job`, assessment_package_id: ids.package });
-    await insert("job_competency_weights", { company_id: company, job_id: ids.job, competency_key: "communication", weight: 1, is_required: true });
     await insert("candidates", { id: ids.candidate, company_id: company, full_name: `${prefix} initial` });
     await insert("candidate_applications", { id: ids.application, company_id: company, candidate_id: ids.candidate, job_id: ids.job, status: "invited" });
     await insert("invitations", { id: ids.invitation, company_id: company, application_id: ids.application, candidate_id: ids.candidate,

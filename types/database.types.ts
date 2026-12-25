@@ -65,147 +65,8 @@ export type Database = {
           },
         ]
       }
-      application_comparison_scores: {
-        Row: {
-          application_id: string
-          behavior_fit: number | null
-          candidate_id: string
-          completed_required_tests: boolean
-          composite_score: number | null
-          created_at: string
-          fit_score: number | null
-          id: string
-          job_id: string
-          motivation_fit: number | null
-          overall_score: number | null
-          percentile: number | null
-          rank_position: number | null
-          recommendation: string | null
-          risk_level: string | null
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          application_id: string
-          behavior_fit?: number | null
-          candidate_id: string
-          completed_required_tests?: boolean
-          composite_score?: number | null
-          created_at?: string
-          fit_score?: number | null
-          id?: string
-          job_id: string
-          motivation_fit?: number | null
-          overall_score?: number | null
-          percentile?: number | null
-          rank_position?: number | null
-          recommendation?: string | null
-          risk_level?: string | null
-          updated_at?: string
-        }
-        Update: {
-          application_id?: string
-          behavior_fit?: number | null
-          candidate_id?: string
-          completed_required_tests?: boolean
-          composite_score?: number | null
-          created_at?: string
-          fit_score?: number | null
-          id?: string
-          job_id?: string
-          motivation_fit?: number | null
-          overall_score?: number | null
-          percentile?: number | null
-          rank_position?: number | null
-          recommendation?: string | null
-          risk_level?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "application_comparison_scores_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: true
-            referencedRelation: "candidate_applications"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "application_comparison_scores_candidate_id_fkey"
-            columns: ["candidate_id"]
-            isOneToOne: false
-            referencedRelation: "candidates"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "application_comparison_scores_job_id_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "job_comparison_summary"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "application_comparison_scores_job_id_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "jobs"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      application_competency_summary: {
-        Row: {
-          application_id: string
-          competency_key: string
-          created_at: string
-          id: string
-          interpretation_direction: string | null
-          is_below_minimum: boolean
-          level: string | null
-          max_score: number | null
-          percentage: number | null
-          score: number | null
-          weighted_score: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          application_id: string
-          competency_key: string
-          created_at?: string
-          id?: string
-          interpretation_direction?: string | null
-          is_below_minimum?: boolean
-          level?: string | null
-          max_score?: number | null
-          percentage?: number | null
-          score?: number | null
-          weighted_score?: number | null
-        }
-        Update: {
-          application_id?: string
-          competency_key?: string
-          created_at?: string
-          id?: string
-          interpretation_direction?: string | null
-          is_below_minimum?: boolean
-          level?: string | null
-          max_score?: number | null
-          percentage?: number | null
-          score?: number | null
-          weighted_score?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "application_competency_summary_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "candidate_applications"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       assessment_package_tests: {
         Row: {
-          contributes_to_overall: boolean
           created_at: string
           id: string
           is_required: boolean
@@ -213,11 +74,9 @@ export type Database = {
           package_id: string
           passing_score: number | null
           test_version_id: string
-          weight: number
         }
         ComputedFields: never
         Insert: {
-          contributes_to_overall?: boolean
           created_at?: string
           id?: string
           is_required?: boolean
@@ -225,10 +84,8 @@ export type Database = {
           package_id: string
           passing_score?: number | null
           test_version_id: string
-          weight?: number
         }
         Update: {
-          contributes_to_overall?: boolean
           created_at?: string
           id?: string
           is_required?: boolean
@@ -236,7 +93,6 @@ export type Database = {
           package_id?: string
           passing_score?: number | null
           test_version_id?: string
-          weight?: number
         }
         Relationships: [
           {
@@ -529,65 +385,41 @@ export type Database = {
       }
       candidate_applications: {
         Row: {
-          behavior_fit: number | null
           candidate_id: string
           company_id: string
           completed_at: string | null
-          composite_result_json: Json | null
-          composite_score: number | null
           created_at: string
           current_stage: string | null
-          fit_score: number | null
           id: string
           job_id: string
-          motivation_fit: number | null
-          overall_score: number | null
-          recommendation: string | null
           requires_review: boolean
-          risk_level: string | null
           scoring_revision: number
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
-          behavior_fit?: number | null
           candidate_id: string
           company_id: string
           completed_at?: string | null
-          composite_result_json?: Json | null
-          composite_score?: number | null
           created_at?: string
           current_stage?: string | null
-          fit_score?: number | null
           id?: string
           job_id: string
-          motivation_fit?: number | null
-          overall_score?: number | null
-          recommendation?: string | null
           requires_review?: boolean
-          risk_level?: string | null
           scoring_revision?: number
           status?: string
           updated_at?: string
         }
         Update: {
-          behavior_fit?: number | null
           candidate_id?: string
           company_id?: string
           completed_at?: string | null
-          composite_result_json?: Json | null
-          composite_score?: number | null
           created_at?: string
           current_stage?: string | null
-          fit_score?: number | null
           id?: string
           job_id?: string
-          motivation_fit?: number | null
-          overall_score?: number | null
-          recommendation?: string | null
           requires_review?: boolean
-          risk_level?: string | null
           scoring_revision?: number
           status?: string
           updated_at?: string
@@ -619,121 +451,6 @@ export type Database = {
             columns: ["job_id"]
             isOneToOne: false
             referencedRelation: "jobs"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      candidate_reports: {
-        Row: {
-          application_id: string
-          behavior_fit: number | null
-          candidate_id: string
-          composite_result_json: Json | null
-          composite_score: number | null
-          created_at: string
-          fit_score: number | null
-          id: string
-          interview_questions_json: NonNullable<Json>
-          motivation_fit: number | null
-          overall_score: number | null
-          recommendation: string | null
-          report_text: string | null
-          risks_json: NonNullable<Json>
-          strengths_json: NonNullable<Json>
-          suggested_roles_json: NonNullable<Json>
-        }
-        ComputedFields: never
-        Insert: {
-          application_id: string
-          behavior_fit?: number | null
-          candidate_id: string
-          composite_result_json?: Json | null
-          composite_score?: number | null
-          created_at?: string
-          fit_score?: number | null
-          id?: string
-          interview_questions_json?: NonNullable<Json>
-          motivation_fit?: number | null
-          overall_score?: number | null
-          recommendation?: string | null
-          report_text?: string | null
-          risks_json?: NonNullable<Json>
-          strengths_json?: NonNullable<Json>
-          suggested_roles_json?: NonNullable<Json>
-        }
-        Update: {
-          application_id?: string
-          behavior_fit?: number | null
-          candidate_id?: string
-          composite_result_json?: Json | null
-          composite_score?: number | null
-          created_at?: string
-          fit_score?: number | null
-          id?: string
-          interview_questions_json?: NonNullable<Json>
-          motivation_fit?: number | null
-          overall_score?: number | null
-          recommendation?: string | null
-          report_text?: string | null
-          risks_json?: NonNullable<Json>
-          strengths_json?: NonNullable<Json>
-          suggested_roles_json?: NonNullable<Json>
-        }
-        Relationships: [
-          {
-            foreignKeyName: "candidate_reports_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: true
-            referencedRelation: "candidate_applications"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "candidate_reports_candidate_id_fkey"
-            columns: ["candidate_id"]
-            isOneToOne: false
-            referencedRelation: "candidates"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      candidate_risk_flags: {
-        Row: {
-          application_id: string
-          created_at: string
-          description: string | null
-          id: string
-          risk_key: string
-          risk_level: string
-          source: string | null
-          title: string
-        }
-        ComputedFields: never
-        Insert: {
-          application_id: string
-          created_at?: string
-          description?: string | null
-          id?: string
-          risk_key: string
-          risk_level: string
-          source?: string | null
-          title: string
-        }
-        Update: {
-          application_id?: string
-          created_at?: string
-          description?: string | null
-          id?: string
-          risk_key?: string
-          risk_level?: string
-          source?: string | null
-          title?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "candidate_risk_flags_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "candidate_applications"
             referencedColumns: ["id"]
           },
         ]
@@ -1043,61 +760,6 @@ export type Database = {
           },
         ]
       }
-      competency_scores: {
-        Row: {
-          application_id: string
-          competency_key: string
-          created_at: string
-          id: string
-          interpretation: string | null
-          level: string | null
-          max_score: number | null
-          percentage: number | null
-          result_id: string | null
-          score: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          application_id: string
-          competency_key: string
-          created_at?: string
-          id?: string
-          interpretation?: string | null
-          level?: string | null
-          max_score?: number | null
-          percentage?: number | null
-          result_id?: string | null
-          score?: number | null
-        }
-        Update: {
-          application_id?: string
-          competency_key?: string
-          created_at?: string
-          id?: string
-          interpretation?: string | null
-          level?: string | null
-          max_score?: number | null
-          percentage?: number | null
-          result_id?: string | null
-          score?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "competency_scores_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "candidate_applications"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "competency_scores_result_id_fkey"
-            columns: ["result_id"]
-            isOneToOne: false
-            referencedRelation: "test_results"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       employee_assessment_answers: {
         Row: {
           answer_json: NonNullable<Json>
@@ -1162,178 +824,6 @@ export type Database = {
             columns: ["session_id"]
             isOneToOne: false
             referencedRelation: "employee_assessment_sessions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      employee_assessment_competency_scores: {
-        Row: {
-          competency_key: string
-          created_at: string
-          id: string
-          interpretation: string | null
-          level: string | null
-          max_score: number | null
-          participant_id: string
-          percentage: number | null
-          result_id: string | null
-          score: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          competency_key: string
-          created_at?: string
-          id?: string
-          interpretation?: string | null
-          level?: string | null
-          max_score?: number | null
-          participant_id: string
-          percentage?: number | null
-          result_id?: string | null
-          score?: number | null
-        }
-        Update: {
-          competency_key?: string
-          created_at?: string
-          id?: string
-          interpretation?: string | null
-          level?: string | null
-          max_score?: number | null
-          participant_id?: string
-          percentage?: number | null
-          result_id?: string | null
-          score?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "employee_assessment_competency_scores_participant_id_fkey"
-            columns: ["participant_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessment_participants"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "employee_assessment_competency_scores_result_id_fkey"
-            columns: ["result_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessment_test_results"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      employee_assessment_competency_summary: {
-        Row: {
-          competency_key: string
-          created_at: string
-          id: string
-          interpretation_direction: string | null
-          is_below_minimum: boolean
-          level: string | null
-          max_score: number | null
-          participant_id: string
-          percentage: number | null
-          score: number | null
-          weighted_score: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          competency_key: string
-          created_at?: string
-          id?: string
-          interpretation_direction?: string | null
-          is_below_minimum?: boolean
-          level?: string | null
-          max_score?: number | null
-          participant_id: string
-          percentage?: number | null
-          score?: number | null
-          weighted_score?: number | null
-        }
-        Update: {
-          competency_key?: string
-          created_at?: string
-          id?: string
-          interpretation_direction?: string | null
-          is_below_minimum?: boolean
-          level?: string | null
-          max_score?: number | null
-          participant_id?: string
-          percentage?: number | null
-          score?: number | null
-          weighted_score?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "employee_assessment_competency_summary_participant_id_fkey"
-            columns: ["participant_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessment_participants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      employee_assessment_competency_weights: {
-        Row: {
-          company_id: string
-          competency_key: string
-          created_at: string
-          employee_assessment_id: string
-          id: string
-          is_required: boolean
-          minimum_score: number | null
-          updated_at: string
-          weight: number
-        }
-        ComputedFields: never
-        Insert: {
-          company_id: string
-          competency_key: string
-          created_at?: string
-          employee_assessment_id: string
-          id?: string
-          is_required?: boolean
-          minimum_score?: number | null
-          updated_at?: string
-          weight?: number
-        }
-        Update: {
-          company_id?: string
-          competency_key?: string
-          created_at?: string
-          employee_assessment_id?: string
-          id?: string
-          is_required?: boolean
-          minimum_score?: number | null
-          updated_at?: string
-          weight?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "employee_assessment_competency_weig_employee_assessment_id_fkey"
-            columns: ["employee_assessment_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessment_list"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "employee_assessment_competency_weig_employee_assessment_id_fkey"
-            columns: ["employee_assessment_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "employee_assessment_competency_weig_employee_assessment_id_fkey"
-            columns: ["employee_assessment_id"]
-            isOneToOne: false
-            referencedRelation: "employee_comparison_filters"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "employee_assessment_competency_weights_company_id_fkey"
-            columns: ["company_id"]
-            isOneToOne: false
-            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -1563,12 +1053,8 @@ export type Database = {
           current_stage: string | null
           employee_assessment_id: string
           employee_id: string
-          fit_score: number | null
           id: string
-          overall_score: number | null
-          recommendation: string | null
           requires_review: boolean
-          risk_level: string | null
           scoring_revision: number
           status: string
           updated_at: string
@@ -1581,12 +1067,8 @@ export type Database = {
           current_stage?: string | null
           employee_assessment_id: string
           employee_id: string
-          fit_score?: number | null
           id?: string
-          overall_score?: number | null
-          recommendation?: string | null
           requires_review?: boolean
-          risk_level?: string | null
           scoring_revision?: number
           status?: string
           updated_at?: string
@@ -1598,12 +1080,8 @@ export type Database = {
           current_stage?: string | null
           employee_assessment_id?: string
           employee_id?: string
-          fit_score?: number | null
           id?: string
-          overall_score?: number | null
-          recommendation?: string | null
           requires_review?: boolean
-          risk_level?: string | null
           scoring_revision?: number
           status?: string
           updated_at?: string
@@ -1642,109 +1120,6 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      employee_assessment_reports: {
-        Row: {
-          created_at: string
-          employee_id: string
-          fit_score: number | null
-          id: string
-          interview_questions_json: NonNullable<Json>
-          overall_score: number | null
-          participant_id: string
-          recommendation: string | null
-          report_text: string | null
-          risks_json: NonNullable<Json>
-          strengths_json: NonNullable<Json>
-          suggested_roles_json: NonNullable<Json>
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          employee_id: string
-          fit_score?: number | null
-          id?: string
-          interview_questions_json?: NonNullable<Json>
-          overall_score?: number | null
-          participant_id: string
-          recommendation?: string | null
-          report_text?: string | null
-          risks_json?: NonNullable<Json>
-          strengths_json?: NonNullable<Json>
-          suggested_roles_json?: NonNullable<Json>
-        }
-        Update: {
-          created_at?: string
-          employee_id?: string
-          fit_score?: number | null
-          id?: string
-          interview_questions_json?: NonNullable<Json>
-          overall_score?: number | null
-          participant_id?: string
-          recommendation?: string | null
-          report_text?: string | null
-          risks_json?: NonNullable<Json>
-          strengths_json?: NonNullable<Json>
-          suggested_roles_json?: NonNullable<Json>
-        }
-        Relationships: [
-          {
-            foreignKeyName: "employee_assessment_reports_employee_id_fkey"
-            columns: ["employee_id"]
-            isOneToOne: false
-            referencedRelation: "employees"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "employee_assessment_reports_participant_id_fkey"
-            columns: ["participant_id"]
-            isOneToOne: true
-            referencedRelation: "employee_assessment_participants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      employee_assessment_risk_flags: {
-        Row: {
-          created_at: string
-          description: string | null
-          id: string
-          participant_id: string
-          risk_key: string
-          risk_level: string
-          source: string | null
-          title: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          participant_id: string
-          risk_key: string
-          risk_level: string
-          source?: string | null
-          title: string
-        }
-        Update: {
-          created_at?: string
-          description?: string | null
-          id?: string
-          participant_id?: string
-          risk_key?: string
-          risk_level?: string
-          source?: string | null
-          title?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "employee_assessment_risk_flags_participant_id_fkey"
-            columns: ["participant_id"]
-            isOneToOne: false
-            referencedRelation: "employee_assessment_participants"
             referencedColumns: ["id"]
           },
         ]
@@ -1830,12 +1205,10 @@ export type Database = {
           last_heartbeat_at: string | null
           lease_expires_at: string | null
           max_score: number | null
-          package_contributes_to_overall: boolean
           package_id: string | null
           package_is_required: boolean | null
           package_order_index: number | null
           package_passing_score: number | null
-          package_weight: number | null
           participant_id: string
           percentage: number | null
           score: number | null
@@ -1858,12 +1231,10 @@ export type Database = {
           last_heartbeat_at?: string | null
           lease_expires_at?: string | null
           max_score?: number | null
-          package_contributes_to_overall?: boolean
           package_id?: string | null
           package_is_required?: boolean | null
           package_order_index?: number | null
           package_passing_score?: number | null
-          package_weight?: number | null
           participant_id: string
           percentage?: number | null
           score?: number | null
@@ -1885,12 +1256,10 @@ export type Database = {
           last_heartbeat_at?: string | null
           lease_expires_at?: string | null
           max_score?: number | null
-          package_contributes_to_overall?: boolean
           package_id?: string | null
           package_is_required?: boolean | null
           package_order_index?: number | null
           package_passing_score?: number | null
-          package_weight?: number | null
           participant_id?: string
           percentage?: number | null
           score?: number | null
@@ -2068,9 +1437,6 @@ export type Database = {
           created_by: string | null
           description: string | null
           id: string
-          interpretation_policy_json: Json | null
-          passing_score: number | null
-          recommendation_policy_json: Json | null
           status: string
           title: string
           updated_at: string
@@ -2083,9 +1449,6 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
-          interpretation_policy_json?: Json | null
-          passing_score?: number | null
-          recommendation_policy_json?: Json | null
           status?: string
           title: string
           updated_at?: string
@@ -2097,9 +1460,6 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
-          interpretation_policy_json?: Json | null
-          passing_score?: number | null
-          recommendation_policy_json?: Json | null
           status?: string
           title?: string
           updated_at?: string
@@ -2271,82 +1631,17 @@ export type Database = {
           },
         ]
       }
-      job_competency_weights: {
-        Row: {
-          company_id: string
-          competency_key: string
-          created_at: string
-          id: string
-          is_required: boolean
-          job_id: string
-          minimum_score: number | null
-          updated_at: string
-          weight: number
-        }
-        ComputedFields: never
-        Insert: {
-          company_id: string
-          competency_key: string
-          created_at?: string
-          id?: string
-          is_required?: boolean
-          job_id: string
-          minimum_score?: number | null
-          updated_at?: string
-          weight?: number
-        }
-        Update: {
-          company_id?: string
-          competency_key?: string
-          created_at?: string
-          id?: string
-          is_required?: boolean
-          job_id?: string
-          minimum_score?: number | null
-          updated_at?: string
-          weight?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "job_competency_weights_company_id_fkey"
-            columns: ["company_id"]
-            isOneToOne: false
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "job_competency_weights_job_id_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "job_comparison_summary"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "job_competency_weights_job_id_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "jobs"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       jobs: {
         Row: {
           assessment_package_id: string | null
-          behavior_target_profile_json: NonNullable<Json>
           company_id: string
-          composite_scoring_config_json: Json | null
           created_at: string
           created_by: string | null
           department: string | null
           description: string | null
           employment_type: string | null
           id: string
-          interpretation_policy_json: Json | null
           location: string | null
-          motivation_target_profile_json: NonNullable<Json>
-          passing_score: number | null
-          recommendation_policy_json: Json | null
           status: string
           title: string
           updated_at: string
@@ -2354,40 +1649,28 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assessment_package_id?: string | null
-          behavior_target_profile_json?: NonNullable<Json>
           company_id: string
-          composite_scoring_config_json?: Json | null
           created_at?: string
           created_by?: string | null
           department?: string | null
           description?: string | null
           employment_type?: string | null
           id?: string
-          interpretation_policy_json?: Json | null
           location?: string | null
-          motivation_target_profile_json?: NonNullable<Json>
-          passing_score?: number | null
-          recommendation_policy_json?: Json | null
           status?: string
           title: string
           updated_at?: string
         }
         Update: {
           assessment_package_id?: string | null
-          behavior_target_profile_json?: NonNullable<Json>
           company_id?: string
-          composite_scoring_config_json?: Json | null
           created_at?: string
           created_by?: string | null
           department?: string | null
           description?: string | null
           employment_type?: string | null
           id?: string
-          interpretation_policy_json?: Json | null
           location?: string | null
-          motivation_target_profile_json?: NonNullable<Json>
-          passing_score?: number | null
-          recommendation_policy_json?: Json | null
           status?: string
           title?: string
           updated_at?: string
@@ -3212,12 +2495,10 @@ export type Database = {
           last_heartbeat_at: string | null
           lease_expires_at: string | null
           max_score: number | null
-          package_contributes_to_overall: boolean | null
           package_id: string | null
           package_is_required: boolean | null
           package_order_index: number | null
           package_passing_score: number | null
-          package_weight: number | null
           percentage: number | null
           score: number | null
           started_at: string | null
@@ -3240,12 +2521,10 @@ export type Database = {
           last_heartbeat_at?: string | null
           lease_expires_at?: string | null
           max_score?: number | null
-          package_contributes_to_overall?: boolean | null
           package_id?: string | null
           package_is_required?: boolean | null
           package_order_index?: number | null
           package_passing_score?: number | null
-          package_weight?: number | null
           percentage?: number | null
           score?: number | null
           started_at?: string | null
@@ -3267,12 +2546,10 @@ export type Database = {
           last_heartbeat_at?: string | null
           lease_expires_at?: string | null
           max_score?: number | null
-          package_contributes_to_overall?: boolean | null
           package_id?: string | null
           package_is_required?: boolean | null
           package_order_index?: number | null
           package_passing_score?: number | null
-          package_weight?: number | null
           percentage?: number | null
           score?: number | null
           started_at?: string | null
@@ -3495,7 +2772,6 @@ export type Database = {
       employee_assessment_list: {
         Row: {
           assessment_package_title: string | null
-          average_fit_score: number | null
           company_id: string | null
           completed_count: number | null
           id: string | null
@@ -3533,9 +2809,21 @@ export type Database = {
           },
         ]
       }
+      employee_comparison_tests: {
+        Row: {
+          company_id: string | null
+          employee_assessment_id: string | null
+          order_index: number | null
+          result_shape: string | null
+          test_version_id: string | null
+          title: string | null
+          version_number: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       job_comparison_summary: {
         Row: {
-          average_fit_score: number | null
           company_id: string | null
           completed_count: number | null
           id: string | null
@@ -3552,6 +2840,19 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      job_comparison_tests: {
+        Row: {
+          company_id: string | null
+          job_id: string | null
+          order_index: number | null
+          result_shape: string | null
+          test_version_id: string | null
+          title: string | null
+          version_number: number | null
+        }
+        ComputedFields: never
+        Relationships: []
       }
       test_template_list: {
         Row: {
@@ -3755,6 +3056,26 @@ export type Database = {
         }
         Returns: Json
       }
+      employee_comparison_rows: {
+        Args: {
+          target_assessment_id: string
+          target_test_version_id?: string
+        }
+        Returns: {
+          company_id: string
+          completed_at: string
+          department: string
+          email: string
+          employee_id: string
+          full_name: string
+          id: string
+          percentage: number
+          requires_review: boolean
+          role_title: string
+          scoring_revision: number
+          status: string
+        }[]
+      }
       enqueue_scoring_job: {
         Args: {
           p_invitation_id: string
@@ -3890,6 +3211,23 @@ export type Database = {
       is_company_owner: {
         Args: { target_company_id: string }
         Returns: boolean
+      }
+      job_comparison_rows: {
+        Args: {
+          target_job_id: string
+          target_test_version_id?: string
+        }
+        Returns: {
+          candidate_id: string
+          company_id: string
+          completed_at: string
+          email: string
+          full_name: string
+          id: string
+          percentage: number
+          requires_review: boolean
+          status: string
+        }[]
       }
       list_company_assessment_packages: {
         Args: { target_company_id: string }

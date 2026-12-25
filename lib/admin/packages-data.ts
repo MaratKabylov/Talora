@@ -13,7 +13,6 @@ import { requirePlatformContext } from "./context";
 type Relation<T> = T | T[] | null;
 
 type PackageTestRecord = {
-  contributes_to_overall: boolean;
   id: string;
   is_required: boolean;
   order_index: number;
@@ -30,7 +29,6 @@ type PackageTestRecord = {
     title: string;
     version_number: number;
   }>;
-  weight: number;
 };
 
 type PackageRecord = {
@@ -72,7 +70,6 @@ function normalizePackageTest(record: PackageTestRecord): AssessmentPackageTest 
   }
 
   return {
-    contributesToOverall: record.contributes_to_overall,
     durationMinutes: version.duration_minutes,
     id: record.id,
     isRequired: record.is_required,
@@ -82,7 +79,6 @@ function normalizePackageTest(record: PackageTestRecord): AssessmentPackageTest 
     testVersionId: record.test_version_id,
     versionNumber: version.version_number,
     versionTitle: version.title,
-    weightPercent: Number(record.weight) * 100,
   };
 }
 
@@ -105,7 +101,7 @@ function systemPackageQuery() {
   return createAdminClient()
     .from("assessment_packages")
     .select(
-      "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, weight, is_required, passing_score, contributes_to_overall, test_versions(id, title, version_number, duration_minutes, assessment_domain, result_shape, test_templates(id, title, is_system)))",
+      "id, company_id, title, description, is_system, created_at, updated_at, assessment_package_tests(id, test_version_id, order_index, is_required, passing_score, test_versions(id, title, version_number, duration_minutes, assessment_domain, result_shape, test_templates(id, title, is_system)))",
     )
     .eq("is_system", true)
     .is("company_id", null);

@@ -3,11 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  INVITATION_STATUS_LABELS,
-  RECOMMENDATION_LABELS,
-  RISK_LEVEL_LABELS,
-} from "@/lib/candidates/constants";
+import { INVITATION_STATUS_LABELS } from "@/lib/candidates/constants";
 import {
   cancelEmployeeAssessmentInvitationAction,
   resendEmployeeAssessmentInvitationAction,
@@ -60,8 +56,6 @@ function canResendInvitation(participant: EmployeeAssessmentParticipant) {
 function hasReport(participant: EmployeeAssessmentParticipant) {
   return (
     participant.status === "completed" ||
-    participant.overallScore !== null ||
-    participant.fitScore !== null ||
     participant.requiresReview
   );
 }
@@ -92,7 +86,6 @@ export function EmployeeAssessmentParticipantsTable({
             <th className="px-4 py-3 font-medium">Сотрудник</th>
             <th className="px-4 py-3 font-medium">Отдел / должность</th>
             <th className="px-4 py-3 font-medium">Статус</th>
-            <th className="px-4 py-3 font-medium">Результат</th>
             <th className="px-4 py-3 font-medium">Приглашение</th>
             <th className="px-4 py-3 text-right font-medium">Действия</th>
           </tr>
@@ -118,32 +111,9 @@ export function EmployeeAssessmentParticipantsTable({
                   <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
                     {EMPLOYEE_PARTICIPANT_STATUS_LABELS[participant.status]}
                   </span>
-                </td>
-                <td className="px-4 py-3">
-                  {participant.overallScore !== null ||
-                  participant.fitScore !== null ||
-                  participant.requiresReview ||
-                  participant.recommendation ? (
-                    <>
-                      <p>
-                        Overall: {participant.overallScore !== null ? `${participant.overallScore}%` : "-"}
-                        {" / "}
-                        Fit: {participant.fitScore !== null ? `${participant.fitScore}%` : "-"}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {participant.requiresReview
-                          ? "Нужна ручная проверка"
-                          : participant.recommendation
-                            ? RECOMMENDATION_LABELS[participant.recommendation] ?? participant.recommendation
-                            : "Без рекомендации"}
-                        {participant.riskLevel
-                          ? ` / ${RISK_LEVEL_LABELS[participant.riskLevel] ?? participant.riskLevel}`
-                          : ""}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-muted-foreground">Ожидает завершения</p>
-                  )}
+                  {participant.requiresReview ? (
+                    <p className="mt-1 text-primary">Нужна ручная проверка</p>
+                  ) : null}
                 </td>
                 <td className="px-4 py-3">
                   {invitation ? (

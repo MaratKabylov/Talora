@@ -31,9 +31,7 @@ export type AdminCompanyMember = {
 export type AdminCompanyApplicationPreview = {
   candidates?: Relation<PersonSummary>;
   created_at: string;
-  fit_score: number | null;
   id: string;
-  overall_score: number | null;
   requires_review: boolean;
   status: string;
 };
@@ -65,24 +63,20 @@ export type AdminApplicationListItem = {
   company_id: string;
   completed_at: string | null;
   created_at: string;
-  fit_score: number | null;
   id: string;
   jobs: Relation<{ id: string; title: string }>;
-  overall_score: number | null;
-  recommendation: string | null;
   requires_review: boolean;
-  risk_level: string | null;
   status: string;
 };
 
 export type AdminAssessmentMonitoringItem = {
-  candidate_reports: Array<{ id: string }> | null;
   candidates?: Relation<PersonSummary>;
   companies: Relation<{ name: string }>;
   completed_at: string | null;
   id: string;
   jobs: Relation<{ title: string }>;
   requires_review: boolean;
+  scoring_revision: number;
   status: string;
   test_sessions: Array<{ id: string; status: string }> | null;
 };
@@ -277,8 +271,8 @@ export async function getAdminCompanyDetail(companyId: string) {
         .from("candidate_applications")
         .select(
           includePii
-            ? "id, status, overall_score, fit_score, requires_review, created_at, candidates(full_name), jobs(title)"
-            : "id, status, overall_score, fit_score, requires_review, created_at, jobs(title)",
+            ? "id, status, requires_review, created_at, candidates(full_name), jobs(title)"
+            : "id, status, requires_review, created_at, jobs(title)",
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
@@ -398,8 +392,8 @@ export async function listAdminApplications(params: ListParams = {}) {
     .from("candidate_applications")
     .select(
       includePii
-        ? "id, company_id, status, overall_score, fit_score, recommendation, risk_level, requires_review, created_at, completed_at, companies(id, name), candidates(full_name, email), jobs(id, title)"
-        : "id, company_id, status, overall_score, fit_score, recommendation, risk_level, requires_review, created_at, completed_at, companies(id, name), jobs(id, title)",
+        ? "id, company_id, status, requires_review, created_at, completed_at, companies(id, name), candidates(full_name, email), jobs(id, title)"
+        : "id, company_id, status, requires_review, created_at, completed_at, companies(id, name), jobs(id, title)",
     );
 
   const { data, error } = await page.apply(query as unknown as ListReadQuery, { company: "company_id", status: "status", review: "requires_review" });
@@ -415,11 +409,11 @@ export async function getAdminApplicationDetail(applicationId: string, reason: A
     return null;
   }
 
-  const [applicationResult, sessionsResult, summaryResult, risksResult] = await Promise.all([
+  const [applicationResult, sessionsResult] = await Promise.all([
     admin
       .from("candidate_applications")
       .select(
-        "id, company_id, status, current_stage, overall_score, fit_score, recommendation, risk_level, requires_review, completed_at, companies(id, name), candidates(id, full_name, email, phone, city), jobs(id, title)",
+        "id, company_id, status, current_stage, requires_review, completed_at, companies(id, name), candidates(id, full_name, email, phone, city), jobs(id, title)",
       )
       .eq("id", applicationId)
       .maybeSingle(),
@@ -430,22 +424,9 @@ export async function getAdminApplicationDetail(applicationId: string, reason: A
       )
       .eq("application_id", applicationId)
       .order("created_at"),
-    admin
-      .from("application_competency_summary")
-      .select("competency_key, percentage, weighted_score, is_below_minimum")
-      .eq("application_id", applicationId),
-    admin
-      .from("candidate_risk_flags")
-      .select("id, title, description, risk_level")
-      .eq("application_id", applicationId),
   ]);
 
-  if (
-    applicationResult.error ||
-    sessionsResult.error ||
-    summaryResult.error ||
-    risksResult.error
-  ) {
+  if (applicationResult.error || sessionsResult.error) {
     throw new Error("Unable to load candidate platform view.");
   }
   if (!applicationResult.data) {
@@ -457,13 +438,9 @@ export async function getAdminApplicationDetail(applicationId: string, reason: A
     companies: Relation<{ id: string; name: string }>;
     company_id: string;
     completed_at: string | null;
-    fit_score: number | null;
     id: string;
     jobs: Relation<{ id: string; title: string }>;
-    overall_score: number | null;
-    recommendation: string | null;
     requires_review: boolean;
-    risk_level: string | null;
     status: string;
   };
   await recordPlatformAudit(
@@ -482,8 +459,6 @@ export async function getAdminApplicationDetail(applicationId: string, reason: A
       company: related(application.companies),
       job: related(application.jobs),
     },
-    competencies: summaryResult.data ?? [],
-    risks: risksResult.data ?? [],
     sessions: sessionsResult.data ?? [],
   };
 }
@@ -511,8 +486,8 @@ export async function listAssessmentMonitoring() {
     .from("candidate_applications")
     .select(
       includePii
-        ? "id, status, requires_review, completed_at, companies(name), jobs(title), candidates(full_name), candidate_reports(id), test_sessions(id, status)"
-        : "id, status, requires_review, completed_at, companies(name), jobs(title), candidate_reports(id), test_sessions(id, status)",
+        ? "id, status, requires_review, scoring_revision, completed_at, companies(name), jobs(title), candidates(full_name), test_sessions(id, status)"
+        : "id, status, requires_review, scoring_revision, completed_at, companies(name), jobs(title), test_sessions(id, status)",
     )
     .order("updated_at", { ascending: false })
     .limit(200);

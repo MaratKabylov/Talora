@@ -42,7 +42,7 @@ test("employee public flow and scoring prefer the session snapshot", () => {
   assert.match(publicData, /sessions\.length > 0[\s\S]*sessions\.map/);
   assert.match(publicData, /test_versions\(id, title, description, instructions/);
   assert.match(scoringService, /hasFrozenPackageConfiguration/);
-  assert.match(scoringService, /package_weight/);
+  assert.match(scoringService, /package_passing_score/);
   assert.match(
     scoringService,
     /hasFrozenPackageConfiguration\s*\? allSessions/,

@@ -86,7 +86,7 @@ export async function runStagingLists(env, directory, progress = () => {}) {
       const candidates = Array.from({ length: applicationCount }, (_, n) => ({ id: randomUUID(), company_id: company, full_name: `${prefix} Person ${String(n).padStart(4, "0")}` }));
       await insert("candidates", candidates);
       const applications = candidates.map((c, n) => ({ id: randomUUID(), company_id: company, candidate_id: c.id, job_id: jobs[n % 2].id,
-        status: n % 5 ? "completed" : "invited", fit_score: n % 5 ? n % 101 : null, overall_score: n % 5 ? n % 101 : null,
+        status: n % 5 ? "completed" : "invited", completed_at: n % 5 ? dateAt(n) : null,
         requires_review: n % 7 === 0, created_at: dateAt(n) }));
       await insert("candidate_applications", applications);
       // Synthetic invitation tokens are never retained in reports or printed.
@@ -100,7 +100,7 @@ export async function runStagingLists(env, directory, progress = () => {}) {
         full_name: `${prefix} Employee ${n}`, email: `perf-${runId}-${company.slice(0, 8)}-${n}@example.invalid`, department: n % 2 ? "Synthetic A" : "Synthetic B" }));
       await insert("employees", employees);
       const participants = employees.map((e, n) => ({ id: randomUUID(), company_id: company, employee_id: e.id,
-        employee_assessment_id: assessments[0].id, status: n % 5 ? "completed" : "invited", fit_score: n % 5 ? n % 101 : null,
+        employee_assessment_id: assessments[0].id, status: n % 5 ? "completed" : "invited", completed_at: n % 5 ? dateAt(n) : null,
         created_at: dateAt(n) }));
       await insert("employee_assessment_participants", participants);
       data[company] = { packages, jobs, templates, applications, assessments, participants };
@@ -139,28 +139,29 @@ export async function runStagingLists(env, directory, progress = () => {}) {
       const expected = [...expectedRows].sort((x, y) => (x[column] < y[column] ? -1 : x[column] > y[column] ? 1 : 0) * (sort === "date_asc" ? 1 : -1) || x.id.localeCompare(y.id));
       check(`${name}:no-gaps-or-duplicates`, sameIds(seen, expected.map(r => r.id)) && new Set(seen).size === seen.length);
     }
-    progress("Traversing tied dates and nullable scores through real PostgREST");
+    progress("Traversing tied and nullable dates through real PostgREST");
     for (const sort of ["date_asc", "date_desc"]) {
       await traverse(`applications-${sort}`, "candidate_applications", data[a].applications, "created_at", sort, 50);
       await traverse(`jobs-${sort}`, "jobs", data[a].jobs, "updated_at", sort, 100);
       await traverse(`participants-${sort}`, "employee_assessment_participants", data[a].participants, "created_at", sort, 50);
     }
     await traverse("applications-filtered", "candidate_applications", data[a].applications.filter(r => r.status === "completed"), "created_at", "date_desc", 100, { status: "completed" });
-    for (const [table, expectedRows, parent, parentId] of [["candidate_applications", data[a].applications.filter(r => r.job_id === data[a].jobs[0].id), "job_id", data[a].jobs[0].id],
-      ["employee_assessment_participants", data[a].participants, "employee_assessment_id", data[a].assessments[0].id]]) {
-      for (const sort of ["fit_asc", "fit_desc"]) {
+    for (const [table, expectedRows, rpc, argument, parentId] of [["candidate_applications", data[a].applications.filter(r => r.job_id === data[a].jobs[0].id), "job_comparison_rows", "target_job_id", data[a].jobs[0].id],
+      ["employee_assessment_participants", data[a].participants, "employee_comparison_rows", "target_assessment_id", data[a].assessments[0].id]]) {
+      for (const sort of ["completed_asc", "completed_desc"]) {
         const seen = []; let cursor;
         do {
           const page = comparisonPage(a, parentId, { ...DEFAULT_COMPARISON_FILTERS, sort }, cursor);
-          let query = clientA.from(table).select("id,fit_score").eq("company_id", a).eq(parent, parentId);
+          let query = clientA.rpc(rpc, { [argument]: parentId }, { get: true }).select("id,completed_at,percentage").eq("company_id", a);
           if (page.predicate) query = query.or(page.predicate);
-          const rows = rowsOf(await query.order("fit_score", { ascending: page.ascending, nullsFirst: false }).order("id").limit(51), "comparison");
+          const rows = rowsOf(await query.order(page.column, { ascending: page.ascending, nullsFirst: false }).order("id").limit(51), "comparison");
           requireCheck(rows.length <= 51, "comparison:page-limit");
           const next = page.finish(rows); seen.push(...next.items.map(r => r.id)); cursor = next.nextCursor;
           requireCheck(seen.length <= expectedRows.length, "comparison:cursor-progress");
         } while (cursor);
-        const expected = [...expectedRows].sort((x, y) => (x.fit_score === null && y.fit_score !== null ? 1 : y.fit_score === null && x.fit_score !== null ? -1 :
-          ((x.fit_score ?? 0) - (y.fit_score ?? 0)) * (sort === "fit_asc" ? 1 : -1)) || x.id.localeCompare(y.id));
+        const at = row => row.completed_at === null ? null : new Date(row.completed_at).getTime();
+        const expected = [...expectedRows].sort((x, y) => (at(x) === null && at(y) !== null ? 1 : at(y) === null && at(x) !== null ? -1 :
+          ((at(x) ?? 0) - (at(y) ?? 0)) * (sort === "completed_asc" ? 1 : -1)) || x.id.localeCompare(y.id));
         check(`${table}:${sort}:ties-nulls-no-gaps`, sameIds(seen, expected.map(r => r.id)));
       }
     }
@@ -180,12 +181,12 @@ export async function runStagingLists(env, directory, progress = () => {}) {
       ["templates-rpc", () => clientA.rpc("list_company_test_templates", { target_company_id: a }, { get: true }).select(TEST_TEMPLATE_LIST_SELECT).order("updated_at", { ascending: false }).order("id").limit(51)],
       ["packages-rpc", () => clientA.rpc("list_company_assessment_packages", { target_company_id: a }, { get: true }).select(PACKAGE_LIST_SELECT).order("updated_at", { ascending: false }).order("id").limit(51)],
       ["assessments-view", () => clientA.from("employee_assessment_list").select(EMPLOYEE_ASSESSMENT_LIST_SELECT).eq("company_id", a).order("updated_at", { ascending: false }).order("id").limit(51)],
-      ["candidates", () => clientA.from("candidate_applications").select("id,status,fit_score,created_at,candidates!inner(id),invitations(id,status,created_at)").eq("company_id", a)
+      ["candidates", () => clientA.from("candidate_applications").select("id,status,created_at,candidates!inner(id),invitations(id,status,created_at)").eq("company_id", a)
         .order("created_at", { ascending: false }).order("id").order("created_at", { referencedTable: "invitations", ascending: false }).limit(1, { referencedTable: "invitations" }).limit(51)],
-      ["job-candidates", () => clientA.from("candidate_applications").select("id,status,fit_score,created_at,candidates!inner(id)").eq("company_id", a).eq("job_id", data[a].jobs[0].id).order("created_at", { ascending: false }).order("id").limit(51)],
-      ["participants", () => clientA.from("employee_assessment_participants").select("id,status,fit_score,created_at,employees!inner(id)").eq("company_id", a).eq("employee_assessment_id", data[a].assessments[0].id).order("created_at", { ascending: false }).order("id").limit(51)],
-      ["candidate-comparison", () => clientA.from("candidate_applications").select("id,fit_score,candidates!inner(id),application_competency_summary(competency_key,percentage)").eq("company_id", a).eq("job_id", data[a].jobs[0].id).order("fit_score", { ascending: false, nullsFirst: false }).order("id").limit(51)],
-      ["employee-comparison", () => clientA.from("employee_assessment_participants").select("id,fit_score,employees!inner(id)").eq("company_id", a).eq("employee_assessment_id", data[a].assessments[0].id).order("fit_score", { ascending: false, nullsFirst: false }).order("id").limit(51)],
+      ["job-candidates", () => clientA.from("candidate_applications").select("id,status,created_at,candidates!inner(id)").eq("company_id", a).eq("job_id", data[a].jobs[0].id).order("created_at", { ascending: false }).order("id").limit(51)],
+      ["participants", () => clientA.from("employee_assessment_participants").select("id,status,created_at,employees!inner(id)").eq("company_id", a).eq("employee_assessment_id", data[a].assessments[0].id).order("created_at", { ascending: false }).order("id").limit(51)],
+      ["candidate-comparison", () => clientA.rpc("job_comparison_rows", { target_job_id: data[a].jobs[0].id }, { get: true }).select().eq("company_id", a).order("completed_at", { ascending: false, nullsFirst: false }).order("id").limit(51)],
+      ["employee-comparison", () => clientA.rpc("employee_comparison_rows", { target_assessment_id: data[a].assessments[0].id }, { get: true }).select().eq("company_id", a).order("completed_at", { ascending: false, nullsFirst: false }).order("id").limit(51)],
     ];
     for (const [name, query] of queries) {
       const samples = [], bytes = []; let firstMs;

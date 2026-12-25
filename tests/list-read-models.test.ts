@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { listPage, normalizeListParams } from "../lib/lists/pagination.ts";
-import { comparisonPage, DEFAULT_COMPARISON_FILTERS } from "../lib/comparison/pagination.ts";
+import { comparisonPage, comparisonTestColumns, DEFAULT_COMPARISON_FILTERS, parseComparisonSort } from "../lib/comparison/pagination.ts";
 import { JOB_LIST_SELECT, TEST_TEMPLATE_LIST_SELECT, PACKAGE_LIST_SELECT, EMPLOYEE_ASSESSMENT_LIST_SELECT } from "../lib/lists/read-models.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -130,71 +130,85 @@ test("job candidate list context does not load detail settings, weights or packa
   assert.equal(query.get("id"), `eq.${id(2)}`);
 });
 
-test("comparison filters and cursor apply in PostgREST before bounded child reads; aggregates remain global", async () => {
+const version = id(900);
+const comparisonRows = Array.from({ length: 51 }, (_, n) => ({
+  id: id(100 + n), completed_at: "2026-12-20T10:00:00.123456+00:00", percentage: 50, requires_review: false,
+  scoring_revision: 1, status: "completed", candidate_id: id(300 + n), employee_id: id(300 + n), full_name: "Fixture",
+}));
+const comparisonTests = [
+  { test_version_id: version, title: "Knowledge", version_number: 2, result_shape: "score", order_index: 0 },
+  { test_version_id: id(901), title: "Knowledge", version_number: 1, result_shape: "score", order_index: 0 },
+  { test_version_id: id(902), title: "Motivation", version_number: 1, result_shape: "profile", order_index: 1 },
+];
+const filters = { ...DEFAULT_COMPARISON_FILTERS, sort: `score_desc:${version}` as const, status: "completed" };
+
+test("candidate comparison pages in PostgREST by one test version and reads scores of the page only", async () => {
   const h = harness();
-  const rows = Array.from({ length: 51 }, (_, n) => ({ id: id(100+n), fit_score: 50, scoring_revision: 1, status: "completed",
-    candidates: { id: id(300+n), full_name: "Fixture" }, employees: { id: id(300+n), full_name: "Fixture" } }));
   h.responses.set("jobs", { id: id(2), title: "Fixture", status: "active" });
-  h.responses.set("candidate_applications", rows);
-  h.responses.set("job_comparison_summary", { participant_count: 200, completed_count: 150, shortlisted_count: 2, average_fit_score: 55 });
-  const filters = { ...DEFAULT_COMPARISON_FILTERS, status: "completed", riskLevel: "low", recommendation: "recommended" };
-  const token = comparisonPage(id(1), id(2), filters).finish(rows).nextCursor!;
+  h.responses.set("job_comparison_rows", comparisonRows);
+  h.responses.set("job_comparison_tests", comparisonTests);
+  h.responses.set("job_comparison_summary", { participant_count: 200, completed_count: 150, shortlisted_count: 2 });
+  h.responses.set("test_results", [
+    { application_id: id(100), test_version_id: version, percentage: 50, requires_review: false, test_sessions: { package_passing_score: 60 } },
+    { application_id: id(101), test_version_id: version, percentage: 90, requires_review: true, test_sessions: { package_passing_score: 60 } },
+  ]);
+  const token = comparisonPage(id(1), id(2), filters).finish(comparisonRows).nextCursor!;
   const result = await h.load<typeof import("../lib/comparison/data.ts")>("lib/comparison/data.ts").getJobComparisonData(id(1), id(2), filters, token);
   assert.equal(result?.applications.length, 50); assert.ok(result?.nextCursor);
   assert.equal(result?.summary.participantCount, 200);
-  const query = params(h, "candidate_applications")[0];
-  assert.equal(query.get("limit"), "51"); assert.equal(query.get("order"), "fit_score.desc.nullslast,id.asc");
-  assert.equal(query.get("status"), "eq.completed"); assert.equal(query.get("risk_level"), "eq.low");
-  assert.equal(query.get("recommendation"), "eq.recommended"); assert.ok(query.get("or"));
-  assert.equal(params(h, "job_comparison_summary")[0].get("status"), null);
-  h.responses.set("employee_assessments", { id: id(2), title: "Fixture", status: "active" });
-  h.responses.set("employee_assessment_participants", rows);
-  h.responses.set("employee_assessment_list", { participant_count: 200 });
-  h.responses.set("employee_comparison_filters", { departments: ["Engineering"], role_titles: ["Developer"] });
-  h.responses.set("employee_assessment_dimension_scores", rows.slice(0, 50).map((row, index) => ({
-    assessment_domain: "skills", dimension_id: `dimension:${index}`, dimension_key: "communication",
-    display_order: index, group_key: "knowledge_skills", interpretation_direction: "higher_better",
-    participant_id: row.id, percentage: 80, scoring_revision: 1, session_id: id(500 + index),
-    source_type: "criterion", test_version_id: id(700 + index), title: `Dimension ${index}`,
-  })));
-  const employeeResult = await h.load<typeof import("../lib/employee-assessments/data.ts")>("lib/employee-assessments/data.ts")
-    .getEmployeeComparisonData(id(1), id(2), { ...filters, department: "Engineering", roleTitle: "Developer" });
-  assert.equal(employeeResult?.participants.length, 50);
-  const employeeQuery = params(h, "employee_assessment_participants")[0];
-  assert.match(employeeQuery.get("select") ?? "", /employees!inner/);
-  assert.equal(employeeQuery.get("employees.department"), "eq.Engineering");
-  assert.equal(employeeQuery.get("employees.role_title"), "eq.Developer");
-  const dimensionIds = params(h, "employee_assessment_dimension_scores")[0].get("participant_id")!;
-  assert.equal(dimensionIds.slice(3, -1).split(",").length, 50);
-  assert.ok(!dimensionIds.includes(id(150)), "lookahead row must not load dimensions");
-  assert.equal(params(h, "employee_assessment_sessions").length, 0);
-  assert.equal(params(h, "employee_assessment_test_results").length, 0);
-  assert.equal(params(h, "employee_assessment_competency_scores").length, 0);
-  assert.equal(params(h, "test_versions").length, 0);
+  assert.deepEqual(h.bodies, [{ target_job_id: id(2), target_test_version_id: version }]);
+  const query = params(h, "job_comparison_rows")[0];
+  assert.equal(query.get("limit"), "51"); assert.equal(query.get("order"), "percentage.desc.nullslast,id.asc");
+  assert.equal(query.get("company_id"), `eq.${id(1)}`); assert.equal(query.get("status"), "eq.completed"); assert.ok(query.get("or"));
+  for (const table of ["job_comparison_summary", "job_comparison_tests"]) {
+    assert.equal(params(h, table)[0].get("company_id"), `eq.${id(1)}`); assert.equal(params(h, table)[0].get("status"), null);
+  }
+  const scoreIds = params(h, "test_results")[0].get("application_id")!;
+  assert.equal(scoreIds.slice(4, -1).split(",").length, 50); assert.ok(!scoreIds.includes(id(150)), "lookahead row must not load scores");
+  assert.deepEqual(result?.applications[0].scores[version], { minimum: 60, minimumStatus: "failed", percentage: 50, requiresReview: false });
+  assert.deepEqual(result?.applications[1].scores[version], { minimum: 60, minimumStatus: "undetermined", percentage: null, requiresReview: true });
+  assert.deepEqual(result?.applications[2].scores, {});
+  assert.deepEqual(result?.tests, [{ id: version, title: "Knowledge (версия 2)" }, { id: id(901), title: "Knowledge (версия 1)" }]);
 });
 
-test("employee comparison limits rollout fallback to participants missing the current materialized revision", async () => {
+test("employee comparison ignores stale dimension revisions and never reads sessions or versions", async () => {
   const h = harness();
-  const participants = [1, 2].map((n) => ({
-    id: id(100 + n), fit_score: 50, scoring_revision: 2, status: "completed",
-    employees: { id: id(300 + n), full_name: `Employee ${n}` },
-  }));
   h.responses.set("employee_assessments", { id: id(2), title: "Fixture", status: "active" });
-  h.responses.set("employee_assessment_participants", participants);
-  h.responses.set("employee_assessment_list", { participant_count: 2 });
-  h.responses.set("employee_comparison_filters", { departments: [], role_titles: [] });
-  h.responses.set("employee_assessment_dimension_scores", [{
-    assessment_domain: "skills", dimension_id: "dimension:one", dimension_key: "communication",
-    display_order: 0, group_key: "knowledge_skills", interpretation_direction: "higher_better",
-    participant_id: participants[0].id, percentage: 75, scoring_revision: 2, session_id: id(501),
-    source_type: "criterion", test_version_id: id(701), title: "Communication",
-  }]);
-
+  h.responses.set("employee_comparison_rows", comparisonRows);
+  h.responses.set("employee_comparison_tests", comparisonTests);
+  h.responses.set("employee_assessment_list", { participant_count: 200, completed_count: 150 });
+  h.responses.set("employee_comparison_filters", { departments: ["Engineering"], role_titles: ["Developer"] });
+  const dimension = (participant: string, revision: number, percentage: number) => ({
+    assessment_domain: "skills", dimension_id: "dimension:one", dimension_key: "communication", display_order: 0,
+    group_key: "knowledge_skills", interpretation_direction: "higher_better", participant_id: participant, percentage,
+    scoring_revision: revision, session_id: id(500), source_type: "criterion", test_version_id: version, title: "Communication",
+  });
+  h.responses.set("employee_assessment_dimension_scores", [dimension(id(100), 1, 80), dimension(id(101), 0, 10)]);
+  h.responses.set("employee_assessment_test_results", [{ participant_id: id(100), test_version_id: version, percentage: 75,
+    requires_review: false, employee_assessment_sessions: { package_passing_score: null } }]);
   const result = await h.load<typeof import("../lib/employee-assessments/data.ts")>("lib/employee-assessments/data.ts")
-    .getEmployeeComparisonData(id(1), id(2));
-  assert.equal(result?.participants[0].dimensions["dimension:one"].value, 75);
-  const fallback = params(h, "employee_assessment_sessions")[0].get("participant_id");
-  assert.equal(fallback, `in.(${participants[1].id})`);
+    .getEmployeeComparisonData(id(1), id(2), { ...DEFAULT_COMPARISON_FILTERS, department: "Engineering", roleTitle: "Developer" });
+  assert.equal(result?.participants.length, 50);
+  assert.equal(result?.participants[0].dimensions["dimension:one"], 80);
+  assert.deepEqual(result?.participants[1].dimensions, {});
+  assert.deepEqual(result?.participants[0].scores[version], { minimum: null, minimumStatus: null, percentage: 75, requiresReview: false });
+  const query = params(h, "employee_comparison_rows")[0];
+  assert.equal(query.get("department"), "eq.Engineering"); assert.equal(query.get("role_title"), "eq.Developer");
+  assert.equal(query.get("order"), "completed_at.desc.nullslast,id.asc");
+  assert.deepEqual(h.bodies, [{ target_assessment_id: id(2) }]);
+  for (const table of ["employee_assessment_dimension_scores", "employee_assessment_test_results"]) {
+    const ids = params(h, table)[0].get("participant_id")!;
+    assert.equal(ids.slice(4, -1).split(",").length, 50); assert.ok(!ids.includes(id(150)));
+  }
+  assert.equal(params(h, "employee_assessment_sessions").length, 0); assert.equal(params(h, "test_versions").length, 0);
+});
+
+test("comparison sort accepts only known modes and columns skip profile versions", () => {
+  assert.equal(parseComparisonSort(`score_asc:${version}`), `score_asc:${version}`);
+  for (const value of [undefined, "", "fit_desc", "score_desc:", `score_desc:${version}),id.gt.0`]) {
+    assert.equal(parseComparisonSort(value), "completed_desc");
+  }
+  assert.deepEqual(comparisonTestColumns(comparisonTests.slice(1)), [{ id: id(901), title: "Knowledge" }]);
 });
 
 test("admin list access is checked before service-role read", async () => {
@@ -205,17 +219,23 @@ test("admin list access is checked before service-role read", async () => {
 });
 
 test("cursor rejects malformed values, SQL syntax, other company/parent/filters and excessive length", () => {
-  const rows = Array.from({ length: 51 }, (_, n) => ({ id: id(n+100), fit_score: 50 }));
-  const token = comparisonPage(id(1), id(2), DEFAULT_COMPARISON_FILTERS).finish(rows).nextCursor!;
-  assert.ok(comparisonPage(id(1), id(2), DEFAULT_COMPARISON_FILTERS, token).predicate);
-  for (const [company, parent, filters] of [[id(3), id(2), DEFAULT_COMPARISON_FILTERS], [id(1), id(3), DEFAULT_COMPARISON_FILTERS],
-    [id(1), id(2), { ...DEFAULT_COMPARISON_FILTERS, status: "completed" }]] as const) {
-    assert.equal(comparisonPage(company, parent, filters, token).predicate, null);
+  const token = comparisonPage(id(1), id(2), filters).finish(comparisonRows).nextCursor!;
+  assert.ok(comparisonPage(id(1), id(2), filters, token).predicate);
+  for (const [company, parent, other] of [[id(3), id(2), filters], [id(1), id(3), filters],
+    [id(1), id(2), { ...filters, status: "" }], [id(1), id(2), { ...filters, sort: `score_asc:${version}` as const }]] as const) {
+    assert.equal(comparisonPage(company, parent, other, token).predicate, null);
   }
-  for (const invalid of ["%%%", "a".repeat(1025), "null", "[]"]) assert.equal(comparisonPage(id(1), id(2), DEFAULT_COMPARISON_FILTERS, invalid).predicate, null);
+  for (const invalid of ["%%%", "a".repeat(1025), "null", "[]"]) assert.equal(comparisonPage(id(1), id(2), filters, invalid).predicate, null);
   const value = JSON.parse(Buffer.from(token, "base64url").toString("utf8"));
-  for (const patch of [{ id: "1),status.eq.completed" }, { score: "0)" }, { score: -1 }, { score: 101 }]) {
+  for (const patch of [{ id: "1),status.eq.completed" }, { value: "0)" }, { value: -1 }, { value: 101 }, { value: "2026-12-20T10:00:00Z" }]) {
     const invalid = Buffer.from(JSON.stringify({ ...value, ...patch })).toString("base64url");
+    assert.equal(comparisonPage(id(1), id(2), filters, invalid).predicate, null);
+  }
+  const dated = JSON.parse(Buffer.from(comparisonPage(id(1), id(2), DEFAULT_COMPARISON_FILTERS)
+    .finish(comparisonRows).nextCursor!, "base64url").toString("utf8"));
+  assert.equal(dated.value, "2026-12-20T10:00:00.123456+00:00");
+  for (const bad of [50, "infinity", "2026-12-20T10:00:00Z),id.gt.0"]) {
+    const invalid = Buffer.from(JSON.stringify({ ...dated, value: bad })).toString("base64url");
     assert.equal(comparisonPage(id(1), id(2), DEFAULT_COMPARISON_FILTERS, invalid).predicate, null);
   }
 });
@@ -333,4 +353,38 @@ test("list controls preserve URL filters and sorting on next/reset links, reset 
     path: "/dashboard/jobs", params: {}, nextCursor: null, hasCursor: false, count: 0,
   }));
   assert.match(empty, /Нет результатов/); assert.doesNotMatch(empty, /Следующая страница|В начало/);
+});
+
+test("result screens show each test separately, mark a missed minimum and never print a package total", () => {
+  const h = harness();
+  h.load("lib/comparison/pagination.ts");
+  const { TestResultsReport, TestSummaryCards } = h.load<typeof import("../components/reports/test-results-report.tsx")>("components/reports/test-results-report.tsx");
+  const { ComparisonScore, ComparisonSortSelect } = h.load<typeof import("../components/comparison/test-score-columns.tsx")>("components/comparison/test-score-columns.tsx");
+  const { AssessmentPackageTestsFields } = h.load<typeof import("../components/packages/assessment-package-tests-fields.tsx")>("components/packages/assessment-package-tests-fields.tsx");
+  const base = { completedAt: null, isRequired: true, maxScore: null, minimum: null, minimumStatus: null, percentage: null,
+    profileOnly: false, rawScore: null, requiresReview: false, status: "completed" as const };
+  const tests = [
+    { ...base, maxScore: 10, minimum: 60, minimumStatus: "failed" as const, percentage: 40, rawScore: 4, sessionId: "a", title: "Знания" },
+    { ...base, profileOnly: true, sessionId: "b", title: "Мотивация" },
+    { ...base, requiresReview: true, sessionId: "c", title: "Кейс" },
+  ];
+  const report = renderToStaticMarkup(createElement(TestResultsReport, { tests }))
+    + renderToStaticMarkup(createElement(TestSummaryCards, { completedAt: null, statusLabel: "Завершил оценку", tests }));
+  for (const text of ["40%", "4 из 10", "Не достигнут (60%)", "Профиль", "Ждёт проверки", "3 из 3", "0 из 1"]) assert.ok(report.includes(text), text);
+  const score = (value: Parameters<typeof ComparisonScore>[0]["score"]) => renderToStaticMarkup(createElement(ComparisonScore, { score: value }));
+  assert.match(score({ minimum: 60, minimumStatus: "failed", percentage: 40, requiresReview: false }), /Ниже минимума \(60%\)/);
+  assert.match(score({ minimum: null, minimumStatus: null, percentage: null, requiresReview: true }), /Ждёт проверки/);
+  assert.doesNotMatch(score(undefined), /0%/);
+  assert.match(renderToStaticMarkup(createElement(ComparisonSortSelect, { sort: `score_desc:${version}`, tests: [{ id: version, title: "Знания" }] })),
+    new RegExp(`value="score_desc:${version}" selected=""`));
+  const option = (resultShape: string, versionId: string) => ({ assessmentDomain: null, durationMinutes: 5, isSystem: false, resultShape,
+    templateId: id(1), templateTitle: "T", versionId, versionNumber: 1, versionTitle: "V" });
+  const selected = (testVersionId: string) => ({ durationMinutes: 5, id: testVersionId, isRequired: true, orderIndex: 0, passingScore: null,
+    templateTitle: "T", testVersionId, versionNumber: 1, versionTitle: "V" });
+  const fields = renderToStaticMarkup(createElement(AssessmentPackageTestsFields, {
+    availableVersions: [option("score", id(1)), option("profile", id(2))], selectedTests: [selected(id(1)), selected(id(2))],
+  }));
+  const minimumInput = (versionId: string) => fields.match(new RegExp(`<input[^>]*name="passing_${versionId}"[^>]*>`))![0];
+  assert.doesNotMatch(minimumInput(id(1)), /disabled=""/); assert.match(minimumInput(id(2)), /disabled=""/);
+  assert.doesNotMatch(fields + report, /name="weight_|overall|Вес/i);
 });
