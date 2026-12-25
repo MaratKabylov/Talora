@@ -41,12 +41,13 @@ drop table public.competency_scores;
 drop table public.employee_assessment_competency_scores;
 
 -- Trigger functions that only served those tables.
+-- The three from 20260525100000 are optional: production never received that file.
 drop function public.validate_job_competency_weight_tenant();
 drop function public.validate_employee_assessment_weight_tenant();
-drop function public.validate_comparison_score_scope();
-drop function public.validate_competency_score_scope();
+drop function if exists public.validate_comparison_score_scope();
+drop function if exists public.validate_competency_score_scope();
 drop function public.validate_employee_assessment_competency_score_scope();
-drop function public.validate_candidate_report_scope();
+drop function if exists public.validate_candidate_report_scope();
 drop function public.validate_employee_assessment_report_scope();
 
 -- 4. Columns. Single-column checks and indexes are dropped with the column.
